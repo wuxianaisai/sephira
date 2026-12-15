@@ -1,5 +1,6 @@
 import { Entity } from "./entity.js";
 import type { EntityId } from "../../shared/identity.js";
+import { ValidationError } from "../../shared/errors.js";
 
 export type TaskStatus =
     | "todo"
@@ -31,7 +32,7 @@ export class Task extends Entity {
         const title = props.title.trim();
 
         if (!title) {
-            throw new Error("Task title cannot be empty");
+            throw new ValidationError("Task title cannot be empty");
         }
 
         this.title = title;

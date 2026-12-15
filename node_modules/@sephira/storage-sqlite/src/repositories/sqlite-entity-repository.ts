@@ -72,20 +72,12 @@ export class SqliteEntityRepository<T extends Entity>
         }
 
         this.database.run(
-            `
-        INSERT INTO entities (
-          id,
-          type,
-          data,
-          created_at,
-          updated_at
-        )
-        VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-          type = excluded.type,
-          data = excluded.data,
-          updated_at = excluded.updated_at
-      `,
+            `INSERT INTO entities (id, type, data, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       data = excluded.data,
+       updated_at = excluded.updated_at
+     WHERE entities.type = excluded.type`,
             [
                 entity.id,
                 entity.type,
@@ -94,6 +86,12 @@ export class SqliteEntityRepository<T extends Entity>
                 entity.updatedAt.toISOString()
             ]
         );
+
+        if (this.database.getRowsModified() === 0) {
+            throw new Error(
+                `Cannot overwrite an entity with a different type: ${entity.id}`
+            );
+        }
     }
 
     async delete(id: string): Promise<void> {

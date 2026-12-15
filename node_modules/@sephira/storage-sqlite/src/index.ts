@@ -11,3 +11,12 @@ export { SqliteEntityRepository } from "./repositories/sqlite-entity-repository.
 export { SqliteUnitOfWork } from "./transactions/sqlite-unit-of-work.js";
 
 export { createSqliteTaskRepository } from "./repositories/sqlite-task-repository.js";
+
+export {
+  serializeProject,
+  deserializeProject
+} from "./serializers/project-serializer.js";
+
+export {
+  createSqliteProjectRepository
+} from "./repositories/sqlite-project-repository.js";

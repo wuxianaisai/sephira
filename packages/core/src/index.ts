@@ -108,3 +108,35 @@ export { DeleteTask } from "./application/use-cases/delete-task.js";
 export type {
   DeleteTaskInput
 } from "./application/use-cases/delete-task.js";
+
+export { GetTask } from "./application/use-cases/get-task.js";
+export type { GetTaskInput } from "./application/use-cases/get-task.js";
+
+export { ListTasks } from "./application/use-cases/list-tasks.js";
+
+export {
+  assertNonEmptyString,
+  assertOptionalString
+} from "./shared/validation.js";
+
+export { executeWithResult } from "./application/utils/execute-with-result.js";
+
+export { Project } from "./domain/entities/project.js";
+export type {
+  ProjectProps,
+  ProjectStatus
+} from "./domain/entities/project.js";
+
+export { CreateProject } from "./application/use-cases/create-project.js";
+export type { CreateProjectInput } from "./application/use-cases/create-project.js";
+
+export { UpdateProject } from "./application/use-cases/update-project.js";
+export type { UpdateProjectInput } from "./application/use-cases/update-project.js";
+
+export { DeleteProject } from "./application/use-cases/delete-project.js";
+export type { DeleteProjectInput } from "./application/use-cases/delete-project.js";
+
+export { GetProject } from "./application/use-cases/get-project.js";
+export type { GetProjectInput } from "./application/use-cases/get-project.js";
+
+export { ListProjects } from "./application/use-cases/list-projects.js";

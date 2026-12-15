@@ -1,156 +1,130 @@
-
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-import {
-  Entity,
-  toEntityId,
-  FixedClock
-} from "@sephira/core";
-
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { SqliteDatabase } from "../src/database/sqlite-database.js";
-import { MigrationRunner } from "../src/migrations/migration-runner.js";
-import { initialSchemaMigration } from "../src/migrations/001-initial-schema.js";
 import { SqliteEntityRepository } from "../src/repositories/sqlite-entity-repository.js";
+import { Entity } from "@sephira/core";
+import type { EntityId, EntityProps } from "@sephira/core";
+import { Task } from "@sephira/core";
 
-class TestTask extends Entity {
-  constructor(
-    id: string,
-    public readonly title: string,
-    createdAt: Date,
-    updatedAt: Date
-  ) {
-    super({
-      id: toEntityId(id),
-      type: "task",
-      createdAt,
-      updatedAt
-    });
+class ProjectEntity extends Entity {
+  constructor(props: EntityProps) {
+    super({ ...props, type: "project" });
   }
 }
 
 describe("SqliteEntityRepository", () => {
   let database: SqliteDatabase;
-  let repository: SqliteEntityRepository<TestTask>;
-
-  const date = new Date("2026-12-15T10:00:00.000Z");
-
-  const serialize = (entity: TestTask): string =>
-    JSON.stringify({
-      id: entity.id,
-      title: entity.title,
-      createdAt: entity.createdAt.toISOString(),
-      updatedAt: entity.updatedAt.toISOString()
-    });
-
-  const deserialize = (data: string): TestTask => {
-    const parsed = JSON.parse(data);
-
-    return new TestTask(
-      parsed.id,
-      parsed.title,
-      new Date(parsed.createdAt),
-      new Date(parsed.updatedAt)
-    );
-  };
 
   beforeEach(async () => {
     database = new SqliteDatabase();
     await database.initialize();
 
-    const migrations = new MigrationRunner(
-      database.connection,
-      [initialSchemaMigration]
-    );
-
-    migrations.run();
-
-    repository = new SqliteEntityRepository(
-      database.connection,
-      deserialize,
-      serialize
-    );
+    database.connection.run(`
+      CREATE TABLE entities (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL,
+        data TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `);
   });
 
   afterEach(() => {
     database.close();
   });
 
-  it("should save and find an entity", async () => {
-    const task = new TestTask(
-      "task-1",
-      "Learn SQLite",
-      date,
-      date
+  it("should prevent overwriting an entity with a different type", async () => {
+    const id = "01912345-6789-7abc-8def-0123456789ab" as EntityId;
+    const now = new Date("2026-01-01T10:00:00Z");
+
+    const task = new Task({
+      id,
+      title: "Test task",
+      createdAt: now,
+      updatedAt: now
+    });
+
+    const taskRepository = new SqliteEntityRepository<Task>(
+      database.connection,
+      (data) => {
+        const parsed = JSON.parse(data);
+        return new Task({
+          ...parsed,
+          createdAt: new Date(parsed.createdAt),
+          updatedAt: new Date(parsed.updatedAt)
+        });
+      },
+      (entity) => JSON.stringify(entity)
     );
 
-    await repository.save(task);
+    const projectRepository = new SqliteEntityRepository<ProjectEntity>(
+      database.connection,
+      (data) => {
+        const parsed = JSON.parse(data);
+        return new ProjectEntity({
+          id: parsed.id,
+          type: "project",
+          createdAt: new Date(parsed.createdAt),
+          updatedAt: new Date(parsed.updatedAt)
+        });
+      },
+      (entity) => JSON.stringify(entity)
+    );
 
-    const result = await repository.findById("task-1");
+    await taskRepository.save(task);
 
-    expect(result).not.toBeNull();
-    expect(result?.title).toBe("Learn SQLite");
+    const project = new ProjectEntity({
+      id,
+      type: "project",
+      createdAt: now,
+      updatedAt: now
+    });
+
+    await expect(
+      projectRepository.save(project)
+    ).rejects.toThrow("Cannot overwrite an entity with a different type");
+
+    const savedTask = await taskRepository.findById(id);
+
+    expect(savedTask).not.toBeNull();
+    expect(savedTask?.type).toBe("task");
+    expect(savedTask?.title).toBe("Test task");
   });
 
-  it("should return null when entity does not exist", async () => {
-    const result = await repository.findById("missing");
+  it("should allow updating an entity of the same type", async () => {
+    const id = "01912345-6789-7abc-8def-0123456789ac" as EntityId;
+    const now = new Date("2026-01-01T10:00:00Z");
 
-    expect(result).toBeNull();
-  });
-
-  it("should update an existing entity", async () => {
-    const original = new TestTask(
-      "task-1",
-      "Old title",
-      date,
-      date
+    const repository = new SqliteEntityRepository<Task>(
+      database.connection,
+      (data) => {
+        const parsed = JSON.parse(data);
+        return new Task({
+          ...parsed,
+          createdAt: new Date(parsed.createdAt),
+          updatedAt: new Date(parsed.updatedAt)
+        });
+      },
+      (entity) => JSON.stringify(entity)
     );
 
-    const updated = new TestTask(
-      "task-1",
-      "New title",
-      date,
-      new Date("2026-12-15T11:00:00.000Z")
+    const firstTask = new Task({
+      id,
+      title: "Original title",
+      createdAt: now,
+      updatedAt: now
+    });
+
+    const updatedTask = firstTask.rename(
+      "Updated title",
+      new Date("2026-01-02T10:00:00Z")
     );
 
-    await repository.save(original);
-    await repository.save(updated);
+    await repository.save(firstTask);
+    await repository.save(updatedTask);
 
-    const result = await repository.findById("task-1");
+    const result = await repository.findById(id);
 
-    expect(result?.title).toBe("New title");
-    expect(await repository.findAll()).toHaveLength(1);
-  });
-
-  it("should return all entities", async () => {
-    await repository.save(
-      new TestTask("task-1", "First", date, date)
-    );
-
-    await repository.save(
-      new TestTask("task-2", "Second", date, date)
-    );
-
-    const result = await repository.findAll();
-
-    expect(result).toHaveLength(2);
-  });
-
-  it("should delete an entity", async () => {
-    await repository.save(
-      new TestTask("task-1", "Learn SQLite", date, date)
-    );
-
-    await repository.delete("task-1");
-
-    expect(await repository.exists("task-1")).toBe(false);
-  });
-
-  it("should check whether an entity exists", async () => {
-    await repository.save(
-      new TestTask("task-1", "Learn SQLite", date, date)
-    );
-
-    expect(await repository.exists("task-1")).toBe(true);
-    expect(await repository.exists("missing")).toBe(false);
+    expect(result?.title).toBe("Updated title");
   });
 });

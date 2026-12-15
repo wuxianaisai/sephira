@@ -1,4 +1,3 @@
-
 import type { Clock } from "../../shared/clock.js";
 import type { EntityId } from "../../shared/identity.js";
 
@@ -8,6 +7,13 @@ import type { TaskStatus } from "../../domain/entities/task.js";
 
 import type { Repository } from "../ports/repository.js";
 import type { UnitOfWork } from "../ports/unit-of-work.js";
+
+import {
+    assertNonEmptyString,
+    assertOptionalString
+} from "../../shared/validation.js";
+
+import { ValidationError } from "../../shared/errors.js";
 
 export interface UpdateTaskInput {
     id: EntityId;
@@ -24,6 +30,21 @@ export class UpdateTask {
     ) { }
 
     async execute(input: UpdateTaskInput): Promise<Task> {
+        if (input.title !== undefined) {
+            assertNonEmptyString(input.title, "Task title");
+        }
+
+        if (input.description !== undefined) {
+            assertOptionalString(input.description, "Task description");
+        }
+
+        if (
+            input.status !== undefined &&
+            !["todo", "in_progress", "completed"].includes(input.status)
+        ) {
+            throw new ValidationError("Invalid task status");
+        }
+
         if (
             input.title === undefined &&
             input.description === undefined &&

@@ -6,6 +6,11 @@ import { Task } from "../../domain/entities/task.js";
 import type { Repository } from "../ports/repository.js";
 import type { UnitOfWork } from "../ports/unit-of-work.js";
 
+import {
+    assertNonEmptyString,
+    assertOptionalString
+} from "../../shared/validation.js";
+
 export interface CreateTaskInput {
     title: string;
     description?: string;
@@ -20,6 +25,8 @@ export class CreateTask {
     ) { }
 
     async execute(input: CreateTaskInput): Promise<Task> {
+        assertNonEmptyString(input.title, "Task title");
+        assertOptionalString(input.description, "Task description");
         const now = this.clock.now();
 
         const task = new Task({

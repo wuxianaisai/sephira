@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-
+import { ValidationError } from "../src/shared/errors.js";
 import { Task } from "../src/domain/entities/task.js";
 import { toEntityId } from "../src/shared/identity.js";
 
