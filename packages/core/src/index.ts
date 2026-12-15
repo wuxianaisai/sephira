@@ -102,3 +102,9 @@ export { UpdateTask } from "./application/use-cases/update-task.js";
 export type {
   UpdateTaskInput
 } from "./application/use-cases/update-task.js";
+
+export { DeleteTask } from "./application/use-cases/delete-task.js";
+
+export type {
+  DeleteTaskInput
+} from "./application/use-cases/delete-task.js";
