@@ -96,3 +96,9 @@ export { CreateTask } from "./application/use-cases/create-task.js";
 export type {
   CreateTaskInput
 } from "./application/use-cases/create-task.js";
+
+export { UpdateTask } from "./application/use-cases/update-task.js";
+
+export type {
+  UpdateTaskInput
+} from "./application/use-cases/update-task.js";

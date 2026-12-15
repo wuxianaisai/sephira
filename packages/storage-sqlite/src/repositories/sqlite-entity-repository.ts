@@ -1,23 +1,26 @@
-import type { Entity } from "@sephira/core";
+import type { Entity, Repository } from "@sephira/core";
 import type { Database } from "sql.js";
-
-import type { Repository } from "@sephira/core";
 
 export class SqliteEntityRepository<T extends Entity>
     implements Repository<T> {
     constructor(
         private readonly database: Database,
         private readonly deserialize: (data: string) => T,
-        private readonly serialize: (entity: T) => string
+        private readonly serialize: (entity: T) => string,
+        private readonly entityType?: string
     ) { }
 
     async findById(id: string): Promise<T | null> {
         const statement = this.database.prepare(
-            "SELECT data FROM entities WHERE id = ?"
+            this.entityType
+                ? "SELECT data FROM entities WHERE id = ? AND type = ?"
+                : "SELECT data FROM entities WHERE id = ?"
         );
 
         try {
-            statement.bind([id]);
+            statement.bind(
+                this.entityType ? [id, this.entityType] : [id]
+            );
 
             if (!statement.step()) {
                 return null;
@@ -35,12 +38,18 @@ export class SqliteEntityRepository<T extends Entity>
 
     async findAll(): Promise<T[]> {
         const statement = this.database.prepare(
-            "SELECT data FROM entities ORDER BY created_at ASC"
+            this.entityType
+                ? "SELECT data FROM entities WHERE type = ? ORDER BY created_at ASC"
+                : "SELECT data FROM entities ORDER BY created_at ASC"
         );
 
         const entities: T[] = [];
 
         try {
+            if (this.entityType) {
+                statement.bind([this.entityType]);
+            }
+
             while (statement.step()) {
                 const result = statement.getAsObject() as {
                     data: string;
@@ -56,6 +65,12 @@ export class SqliteEntityRepository<T extends Entity>
     }
 
     async save(entity: T): Promise<void> {
+        if (this.entityType && entity.type !== this.entityType) {
+            throw new Error(
+                `Expected entity type "${this.entityType}", received "${entity.type}"`
+            );
+        }
+
         this.database.run(
             `
         INSERT INTO entities (
@@ -83,18 +98,25 @@ export class SqliteEntityRepository<T extends Entity>
 
     async delete(id: string): Promise<void> {
         this.database.run(
-            "DELETE FROM entities WHERE id = ?",
-            [id]
+            this.entityType
+                ? "DELETE FROM entities WHERE id = ? AND type = ?"
+                : "DELETE FROM entities WHERE id = ?",
+            this.entityType ? [id, this.entityType] : [id]
         );
     }
 
     async exists(id: string): Promise<boolean> {
         const statement = this.database.prepare(
-            "SELECT 1 FROM entities WHERE id = ? LIMIT 1"
+            this.entityType
+                ? "SELECT 1 FROM entities WHERE id = ? AND type = ? LIMIT 1"
+                : "SELECT 1 FROM entities WHERE id = ? LIMIT 1"
         );
 
         try {
-            statement.bind([id]);
+            statement.bind(
+                this.entityType ? [id, this.entityType] : [id]
+            );
+
             return statement.step();
         } finally {
             statement.free();

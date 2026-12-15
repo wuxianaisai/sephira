@@ -9,3 +9,5 @@ export { initialSchemaMigration } from "./migrations/001-initial-schema.js";
 export { SqliteEntityRepository } from "./repositories/sqlite-entity-repository.js";
 
 export { SqliteUnitOfWork } from "./transactions/sqlite-unit-of-work.js";
+
+export { createSqliteTaskRepository } from "./repositories/sqlite-task-repository.js";
