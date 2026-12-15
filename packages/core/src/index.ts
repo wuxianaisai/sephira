@@ -90,3 +90,9 @@ export type {
   TaskProps,
   TaskStatus
 } from "./domain/entities/task.js";
+
+export { CreateTask } from "./application/use-cases/create-task.js";
+
+export type {
+  CreateTaskInput
+} from "./application/use-cases/create-task.js";
