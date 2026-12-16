@@ -20,3 +20,5 @@ export {
 export {
   createSqliteProjectRepository
 } from "./repositories/sqlite-project-repository.js";
+
+export { relationsMigration } from "./migrations/relations-migration.js";
