@@ -29,7 +29,15 @@ export class SqliteUnitOfWork implements UnitOfWork {
                 result = await operation();
                 this.database.run("COMMIT");
             } catch (error) {
-                this.database.run("ROLLBACK");
+                try {
+                    this.database.run("ROLLBACK");
+                } catch (rollbackError) {
+                    throw new AggregateError(
+                        [error, rollbackError],
+                        "Transaction failed and rollback could not be completed"
+                    );
+                }
+
                 throw error;
             }
 

@@ -79,6 +79,7 @@ export class NodeSqliteDatabaseManager {
         await this.fileStore.save(this.database.export());
     }
 
+
     async close(): Promise<void> {
         if (!this.database) {
             this.unitOfWorkInstance = null;
@@ -92,6 +93,8 @@ export class NodeSqliteDatabaseManager {
         } finally {
             database.close();
             this.database = null;
+            this.unitOfWorkInstance = null;
         }
     }
+
 }

@@ -1,0 +1,173 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { defaultMigrations } from "@sephira/storage-sqlite";
+
+import {
+    NodeSqliteDatabaseManager,
+    InMemoryEventBus,
+    createSephiraApplication
+} from "../src/index.js";
+
+describe("Sephira application integration", () => {
+    let manager: NodeSqliteDatabaseManager | undefined;
+    let directory: string | undefined;
+
+    afterEach(async () => {
+        await manager?.close();
+        manager = undefined;
+
+        if (directory) {
+            await rm(directory, {
+                recursive: true,
+                force: true
+            });
+
+            directory = undefined;
+        }
+    });
+
+    it("exposes all use cases and shares one event bus", async () => {
+        directory = await mkdtemp(
+            join(tmpdir(), "sephira-application-")
+        );
+
+        manager = new NodeSqliteDatabaseManager(
+            join(directory, "sephira.sqlite"),
+            defaultMigrations
+        );
+
+        await manager.initialize();
+
+        const eventBus = new InMemoryEventBus();
+        const app = createSephiraApplication(manager, eventBus);
+
+        // Verify the application structure.
+        expect(app.eventBus).toBe(eventBus);
+
+        expect(Object.keys(app.tasks)).toHaveLength(5);
+        expect(Object.keys(app.projects)).toHaveLength(5);
+        expect(Object.keys(app.relations)).toHaveLength(4);
+
+        for (const useCase of Object.values(app.tasks)) {
+            expect(useCase.execute).toBeTypeOf("function");
+        }
+
+        for (const useCase of Object.values(app.projects)) {
+            expect(useCase.execute).toBeTypeOf("function");
+        }
+
+        for (const useCase of Object.values(app.relations)) {
+            expect(useCase.execute).toBeTypeOf("function");
+        }
+
+        // Subscribe to all task and project events.
+        const receivedEvents: string[] = [];
+
+        const eventTypes = [
+            "task.created",
+            "task.updated",
+            "task.deleted",
+            "project.created",
+            "project.updated",
+            "project.deleted"
+        ];
+
+        for (const eventType of eventTypes) {
+            eventBus.subscribe(eventType, (event) => {
+                receivedEvents.push(event.eventType);
+            });
+        }
+
+        // Task lifecycle.
+        const task = await app.tasks.create.execute({
+            title: "Build Sephira",
+            description: "Create the application core"
+        });
+
+        await app.tasks.update.execute({
+            id: task.id,
+            title: "Build Sephira Core",
+            status: "in_progress"
+        });
+
+        const foundTask = await app.tasks.get.execute({
+            id: task.id
+        });
+
+        expect(foundTask.title).toBe("Build Sephira Core");
+
+        const tasks = await app.tasks.list.execute();
+
+        expect(tasks).toHaveLength(1);
+
+        // Project lifecycle.
+        const project = await app.projects.create.execute({
+            title: "Sephira Development",
+            description: "Main development project"
+        });
+
+        await app.projects.update.execute({
+            id: project.id,
+            title: "Sephira",
+            status: "active"
+        });
+
+        const foundProject = await app.projects.get.execute({
+            id: project.id
+        });
+
+        expect(foundProject.title).toBe("Sephira");
+
+        const projects = await app.projects.list.execute();
+
+        expect(projects).toHaveLength(1);
+
+        // Relation lifecycle.
+        const relation = await app.relations.create.execute({
+            sourceId: task.id,
+            targetId: project.id,
+            type: "belongs_to"
+        });
+
+        const foundRelation = await app.relations.get.execute({
+            id: relation.id
+        });
+
+        expect(foundRelation.id).toBe(relation.id);
+
+        const relations = await app.relations.list.execute();
+
+        expect(relations).toHaveLength(1);
+
+        await app.relations.delete.execute({
+            id: relation.id
+        });
+
+        expect(
+            await app.relations.list.execute()
+        ).toHaveLength(0);
+
+        // Delete task and project.
+        await app.tasks.delete.execute({
+            id: task.id
+        });
+
+        await app.projects.delete.execute({
+            id: project.id
+        });
+
+        // Verify that all six domain events were delivered.
+        expect(receivedEvents).toEqual([
+            "task.created",
+            "task.updated",
+            "project.created",
+            "project.updated",
+            "task.deleted",
+            "project.deleted"
+        ]);
+    });
+});

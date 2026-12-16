@@ -26,6 +26,52 @@ describe("SqliteUnitOfWork", () => {
     database.close();
   });
 
+
+  it("should execute the next transaction after a failed transaction", async () => {
+    await expect(
+      unitOfWork.execute(async () => {
+        database.connection.run(
+          `INSERT INTO entities
+                  (id, type, data, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?)`,
+          [
+            "failed-task",
+            "task",
+            '{"title":"Failed task"}',
+            "2026-12-16T10:00:00.000Z",
+            "2026-12-16T10:00:00.000Z"
+          ]
+        );
+
+        throw new Error("Expected failure");
+      })
+    ).rejects.toThrow("Expected failure");
+
+    await unitOfWork.execute(async () => {
+      database.connection.run(
+        `INSERT INTO entities
+              (id, type, data, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?)`,
+        [
+          "successful-task",
+          "task",
+          '{"title":"Successful task"}',
+          "2026-12-16T10:00:00.000Z",
+          "2026-12-16T10:00:00.000Z"
+        ]
+      );
+    });
+
+    const result = database.connection.exec(
+      "SELECT id FROM entities"
+    );
+
+    expect(result[0]?.values).toEqual([
+      ["successful-task"]
+    ]);
+  });
+
+
   it("should commit successful operations", async () => {
     await unitOfWork.execute(async () => {
       database.connection.run(

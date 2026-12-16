@@ -26,6 +26,34 @@ describe("NodeSqliteDatabaseManager", () => {
     }
   });
 
+
+  it("clears the database and unit of work after closing", async () => {
+    directory = await mkdtemp(
+      join(tmpdir(), "sephira-test-")
+    );
+
+    const manager = new NodeSqliteDatabaseManager(
+      join(directory, "sephira.sqlite"),
+      defaultMigrations
+    );
+
+    await manager.initialize();
+
+    expect(manager.unitOfWork).toBeDefined();
+    expect(manager.connection).toBeDefined();
+
+    await manager.close();
+
+    expect(() => manager.unitOfWork).toThrow(
+      "Database has not been initialized"
+    );
+
+    expect(() => manager.connection).toThrow(
+      "Database has not been initialized"
+    );
+  });
+
+
   it("creates a database and persists data after reopening", async () => {
     directory = await mkdtemp(join(tmpdir(), "sephira-test-"));
 
