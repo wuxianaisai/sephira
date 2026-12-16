@@ -1,11 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
+
 import {
     ListRelations,
     Relation
 } from "../src/index.js";
+
 import type {
     RelationRepository,
-    EntityId
+    EntityId,
+    RelationFilters
 } from "../src/index.js";
 
 describe("ListRelations", () => {
@@ -16,34 +19,58 @@ describe("ListRelations", () => {
                 sourceId: "task-1" as EntityId,
                 targetId: "project-1" as EntityId,
                 type: "belongs_to",
-                createdAt: new Date()
+                createdAt: new Date("2026-01-01T10:00:00.000Z")
             }),
             new Relation({
                 id: "relation-2" as EntityId,
                 sourceId: "task-2" as EntityId,
                 targetId: "task-1" as EntityId,
                 type: "depends_on",
-                createdAt: new Date()
+                createdAt: new Date("2026-01-01T11:00:00.000Z")
             })
         ];
 
         const repository: RelationRepository = {
             findById: vi.fn(async () => null),
             findAll: vi.fn(async () => relations),
-            findBySourceId: vi.fn(async (id) =>
-                relations.filter((item) => item.sourceId === id)
-            ),
-            findByTargetId: vi.fn(async (id) =>
-                relations.filter((item) => item.targetId === id)
-            ),
-            findByEntityId: vi.fn(async (id) =>
-                relations.filter(
-                    (item) => item.sourceId === id || item.targetId === id
-                )
-            ),
-            findByType: vi.fn(async (type) =>
-                relations.filter((item) => item.type === type)
-            ),
+            findBySourceId: vi.fn(async () => []),
+            findByTargetId: vi.fn(async () => []),
+            findByEntityId: vi.fn(async () => []),
+            findByType: vi.fn(async () => []),
+            findMatching: vi.fn(async (filters: RelationFilters) => {
+                return relations.filter((relation) => {
+                    if (
+                        filters.entityId !== undefined &&
+                        relation.sourceId !== filters.entityId &&
+                        relation.targetId !== filters.entityId
+                    ) {
+                        return false;
+                    }
+
+                    if (
+                        filters.sourceId !== undefined &&
+                        relation.sourceId !== filters.sourceId
+                    ) {
+                        return false;
+                    }
+
+                    if (
+                        filters.targetId !== undefined &&
+                        relation.targetId !== filters.targetId
+                    ) {
+                        return false;
+                    }
+
+                    if (
+                        filters.type !== undefined &&
+                        relation.type !== filters.type.trim()
+                    ) {
+                        return false;
+                    }
+
+                    return true;
+                });
+            }),
             save: vi.fn(async () => { }),
             delete: vi.fn(async () => { }),
             deleteByEntityId: vi.fn(async () => { }),
@@ -63,61 +90,81 @@ describe("ListRelations", () => {
         expect(await useCase.execute()).toEqual(relations);
     });
 
-    it("filters by source ID", async () => {
-        const { useCase, repository, relations } = createTestEnvironment();
-
-        const result = await useCase.execute({
-            sourceId: "task-1" as EntityId
-        });
-
-        expect(repository.findBySourceId).toHaveBeenCalledWith("task-1");
-        expect(result).toEqual([relations[0]]);
-    });
-
-    it("filters by target ID", async () => {
-        const { useCase, repository, relations } = createTestEnvironment();
-
-        const result = await useCase.execute({
-            targetId: "task-1" as EntityId
-        });
-
-        expect(repository.findByTargetId).toHaveBeenCalledWith("task-1");
-        expect(result).toEqual([relations[1]]);
-    });
-
-    it("filters by entity ID in either direction", async () => {
-        const { useCase, repository, relations } = createTestEnvironment();
-
-        const result = await useCase.execute({
-            entityId: "task-1" as EntityId
-        });
-
-        expect(repository.findByEntityId).toHaveBeenCalledWith("task-1");
-        expect(result).toEqual(relations);
-    });
-
-    it("filters by relation type", async () => {
-        const { useCase, repository, relations } = createTestEnvironment();
-
-        const result = await useCase.execute({
-            type: "depends_on"
-        });
-
-        expect(repository.findByType).toHaveBeenCalledWith("depends_on");
-        expect(result).toEqual([relations[1]]);
-    });
-
-    it("prioritizes entityId when multiple filters are provided", async () => {
+    it("passes source ID filter to repository", async () => {
         const { useCase, repository } = createTestEnvironment();
 
-        await useCase.execute({
+        const filters = {
+            sourceId: "task-1" as EntityId
+        };
+
+        await useCase.execute(filters);
+
+        expect(repository.findMatching).toHaveBeenCalledWith(filters);
+    });
+
+    it("passes target ID filter to repository", async () => {
+        const { useCase, repository } = createTestEnvironment();
+
+        const filters = {
+            targetId: "task-1" as EntityId
+        };
+
+        await useCase.execute(filters);
+
+        expect(repository.findMatching).toHaveBeenCalledWith(filters);
+    });
+
+    it("passes entity ID filter to repository", async () => {
+        const { useCase, repository } = createTestEnvironment();
+
+        const filters = {
+            entityId: "task-1" as EntityId
+        };
+
+        await useCase.execute(filters);
+
+        expect(repository.findMatching).toHaveBeenCalledWith(filters);
+    });
+
+    it("passes relation type filter to repository", async () => {
+        const { useCase, repository } = createTestEnvironment();
+
+        const filters = {
+            type: "depends_on"
+        };
+
+        await useCase.execute(filters);
+
+        expect(repository.findMatching).toHaveBeenCalledWith(filters);
+    });
+
+    it("applies multiple filters simultaneously", async () => {
+        const { useCase, repository, relations } = createTestEnvironment();
+
+        const filters = {
+            entityId: "task-1" as EntityId,
+            type: "depends_on"
+        };
+
+        const result = await useCase.execute(filters);
+
+        expect(repository.findMatching).toHaveBeenCalledWith(filters);
+        expect(result).toEqual([relations[1]]);
+    });
+
+    it("supports all filters simultaneously", async () => {
+        const { useCase, repository } = createTestEnvironment();
+
+        const filters = {
             entityId: "task-1" as EntityId,
             sourceId: "task-2" as EntityId,
+            targetId: "task-1" as EntityId,
             type: "depends_on"
-        });
+        };
 
-        expect(repository.findByEntityId).toHaveBeenCalledOnce();
-        expect(repository.findBySourceId).not.toHaveBeenCalled();
-        expect(repository.findByType).not.toHaveBeenCalled();
+        await useCase.execute(filters);
+
+        expect(repository.findMatching).toHaveBeenCalledWith(filters);
+        expect(repository.findMatching).toHaveBeenCalledOnce();
     });
 });

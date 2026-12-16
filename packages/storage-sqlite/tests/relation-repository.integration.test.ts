@@ -177,6 +177,103 @@ describe("SqliteRelationRepository", () => {
         expect(relations[0]?.type).toBe("blocks");
     });
 
+
+    it("should combine entity ID and type filters", async () => {
+        await repository.save(
+            createRelation("relation-1", entityIds[0]!, entityIds[1]!, "depends_on")
+        );
+
+        await repository.save(
+            createRelation("relation-2", entityIds[1]!, entityIds[2]!, "blocks")
+        );
+
+        await repository.save(
+            createRelation("relation-3", entityIds[2]!, entityIds[1]!, "depends_on")
+        );
+
+        const relations = await repository.findMatching({
+            entityId: entityIds[1]!,
+            type: "depends_on"
+        });
+
+        expect(relations).toHaveLength(2);
+        expect(relations.map((relation) => relation.id)).toEqual([
+            "relation-1",
+            "relation-3"
+        ]);
+    });
+
+    it("should combine source ID, target ID and type filters", async () => {
+        await repository.save(
+            createRelation("relation-1", entityIds[0]!, entityIds[1]!, "depends_on")
+        );
+
+        await repository.save(
+            createRelation("relation-2", entityIds[0]!, entityIds[1]!, "blocks")
+        );
+
+        await repository.save(
+            createRelation("relation-3", entityIds[1]!, entityIds[0]!, "depends_on")
+        );
+
+        const relations = await repository.findMatching({
+            sourceId: entityIds[0]!,
+            targetId: entityIds[1]!,
+            type: "depends_on"
+        });
+
+        expect(relations).toHaveLength(1);
+        expect(relations[0]?.id).toBe("relation-1");
+    });
+
+    it("should apply all four filters simultaneously", async () => {
+        await repository.save(
+            createRelation("relation-1", entityIds[0]!, entityIds[1]!, "depends_on")
+        );
+
+        await repository.save(
+            createRelation("relation-2", entityIds[0]!, entityIds[1]!, "blocks")
+        );
+
+        const relations = await repository.findMatching({
+            entityId: entityIds[1]!,
+            sourceId: entityIds[0]!,
+            targetId: entityIds[1]!,
+            type: "depends_on"
+        });
+
+        expect(relations).toHaveLength(1);
+        expect(relations[0]?.id).toBe("relation-1");
+    });
+
+    it("should return all relations when filters are empty", async () => {
+        await repository.save(
+            createRelation("relation-1", entityIds[0]!, entityIds[1]!)
+        );
+
+        await repository.save(
+            createRelation("relation-2", entityIds[1]!, entityIds[2]!, "blocks")
+        );
+
+        const relations = await repository.findMatching({});
+
+        expect(relations).toHaveLength(2);
+    });
+
+    it("should trim the relation type filter", async () => {
+        await repository.save(
+            createRelation("relation-1", entityIds[0]!, entityIds[1]!, "blocks")
+        );
+
+        const relations = await repository.findMatching({
+            type: "  blocks  "
+        });
+
+        expect(relations).toHaveLength(1);
+        expect(relations[0]?.type).toBe("blocks");
+    });
+
+
     it("should update an existing relation", async () => {
         const relation = createRelation(
             "relation-1",

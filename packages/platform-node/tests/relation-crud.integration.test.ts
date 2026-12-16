@@ -123,6 +123,69 @@ describe("Relation CRUD integration", () => {
         ).rejects.toBeInstanceOf(NotFoundError);
     });
 
+
+    it("applies combined filters through the Node platform", async () => {
+        directory = await mkdtemp(
+            join(tmpdir(), "sephira-relation-filters-")
+        );
+
+        const databasePath = join(directory, "sephira.sqlite");
+
+        manager = new NodeSqliteDatabaseManager(
+            databasePath,
+            defaultMigrations
+        );
+
+        await manager.initialize();
+
+        const createTask = createTaskUseCase(manager);
+
+        const sourceTask = await createTask.execute({
+            title: "Source task"
+        });
+
+        const targetTask = await createTask.execute({
+            title: "Target task"
+        });
+
+        const otherTask = await createTask.execute({
+            title: "Other task"
+        });
+
+        const createRelation = createRelationUseCase(manager);
+
+        const expectedRelation = await createRelation.execute({
+            sourceId: sourceTask.id,
+            targetId: targetTask.id,
+            type: "depends_on"
+        });
+
+        await createRelation.execute({
+            sourceId: sourceTask.id,
+            targetId: otherTask.id,
+            type: "blocks"
+        });
+
+        await createRelation.execute({
+            sourceId: otherTask.id,
+            targetId: targetTask.id,
+            type: "depends_on"
+        });
+
+        const listRelations = createListRelationsUseCase(manager);
+
+        const relations = await listRelations.execute({
+            entityId: targetTask.id,
+            sourceId: sourceTask.id,
+            targetId: targetTask.id,
+            type: "depends_on"
+        });
+
+        expect(relations).toHaveLength(1);
+        expect(relations[0]?.id).toBe(expectedRelation.id);
+    });
+
+
     it("preserves relations after restart and cascades entity deletion", async () => {
         directory = await mkdtemp(
             join(tmpdir(), "sephira-relation-persistence-")
