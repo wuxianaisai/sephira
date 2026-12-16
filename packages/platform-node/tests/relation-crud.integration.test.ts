@@ -9,6 +9,7 @@ import { defaultMigrations } from "@sephira/storage-sqlite";
 import {
     NodeSqliteDatabaseManager,
     createTaskUseCase,
+    createDeleteTaskUseCase,
     createRelationUseCase,
     createGetRelationUseCase,
     createListRelationsUseCase,
@@ -119,6 +120,73 @@ describe("Relation CRUD integration", () => {
         // Verify that the deleted relation cannot be retrieved.
         await expect(
             getRelation.execute({ id: created.id })
+        ).rejects.toBeInstanceOf(NotFoundError);
+    });
+
+    it("preserves relations after restart and cascades entity deletion", async () => {
+        directory = await mkdtemp(
+            join(tmpdir(), "sephira-relation-persistence-")
+        );
+
+        const databasePath = join(directory, "sephira.sqlite");
+
+        // First application session.
+        manager = new NodeSqliteDatabaseManager(
+            databasePath,
+            defaultMigrations
+        );
+
+        await manager.initialize();
+
+        const sourceTask = await createTaskUseCase(manager).execute({
+            title: "Source task"
+        });
+
+        const targetTask = await createTaskUseCase(manager).execute({
+            title: "Target task"
+        });
+
+        const relation = await createRelationUseCase(manager).execute({
+            sourceId: sourceTask.id,
+            targetId: targetTask.id,
+            type: "depends_on"
+        });
+
+        // Close the database.
+        await manager.close();
+        manager = undefined;
+
+        // Second application session.
+        manager = new NodeSqliteDatabaseManager(
+            databasePath,
+            defaultMigrations
+        );
+
+        await manager.initialize();
+
+        // Verify that the relation survived restart.
+        const getRelation = createGetRelationUseCase(manager);
+
+        const restored = await getRelation.execute({
+            id: relation.id
+        });
+
+        expect(restored.id).toBe(relation.id);
+        expect(restored.sourceId).toBe(sourceTask.id);
+        expect(restored.targetId).toBe(targetTask.id);
+
+        // Delete the source entity.
+        await createDeleteTaskUseCase(manager).execute({
+            id: sourceTask.id
+        });
+
+        // SQLite should automatically delete the relation.
+        const relations = await createListRelationsUseCase(manager).execute();
+
+        expect(relations).toHaveLength(0);
+
+        await expect(
+            getRelation.execute({ id: relation.id })
         ).rejects.toBeInstanceOf(NotFoundError);
     });
 });
