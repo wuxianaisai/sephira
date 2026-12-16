@@ -64,6 +64,13 @@ export class UpdateTask {
             );
         }
 
+        // Check dependencies before starting the transaction.
+        if (this.eventBus && !this.idGenerator) {
+            throw new Error(
+                "IdGenerator is required when EventBus is configured"
+            );
+        }
+
         let updatedTask!: Task;
 
         await this.unitOfWork.execute(async () => {
@@ -96,14 +103,8 @@ export class UpdateTask {
         });
 
         if (this.eventBus) {
-            if (!this.idGenerator) {
-                throw new Error(
-                    "IdGenerator is required when EventBus is configured"
-                );
-            }
-
             const event = new TaskUpdatedEvent({
-                eventId: this.idGenerator.generate(),
+                eventId: this.idGenerator!.generate(),
                 aggregateId: updatedTask.id,
                 occurredAt: updatedTask.updatedAt,
                 title: updatedTask.title,

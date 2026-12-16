@@ -36,7 +36,7 @@ export class UpdateProject {
         private readonly clock: Clock,
         private readonly idGenerator?: IdGenerator,
         private readonly eventBus?: EventBus
-    ) {}
+    ) { }
 
     async execute(input: UpdateProjectInput): Promise<Project> {
         if (
@@ -62,6 +62,13 @@ export class UpdateProject {
             !["active", "on_hold", "completed", "archived"].includes(input.status)
         ) {
             throw new ValidationError("Invalid project status");
+        }
+
+        // Check dependencies before starting the transaction.
+        if (this.eventBus && !this.idGenerator) {
+            throw new Error(
+                "IdGenerator is required when EventBus is configured"
+            );
         }
 
         const updatedProject = await this.unitOfWork.execute(async () => {
@@ -92,14 +99,8 @@ export class UpdateProject {
         });
 
         if (this.eventBus) {
-            if (!this.idGenerator) {
-                throw new Error(
-                    "IdGenerator is required when EventBus is configured"
-                );
-            }
-
             const event = new ProjectUpdatedEvent({
-                eventId: this.idGenerator.generate(),
+                eventId: this.idGenerator!.generate(),
                 aggregateId: updatedProject.id,
                 occurredAt: updatedProject.updatedAt,
                 title: updatedProject.title,

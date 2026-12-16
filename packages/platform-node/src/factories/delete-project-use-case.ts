@@ -29,6 +29,7 @@ export function createDeleteProjectUseCase(
     return new DeleteProject(
         repository,
         databaseManager.unitOfWork,
+        clock,
         idGenerator,
         eventBus
     );

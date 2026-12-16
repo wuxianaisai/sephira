@@ -13,12 +13,26 @@ export class InMemoryEventBus implements EventBus {
     async publish(event: DomainEvent): Promise<void> {
         const handlers = this.handlers.get(event.eventType);
 
-        if (!handlers) {
+        if (!handlers || handlers.size === 0) {
             return;
         }
 
-        for (const handler of [...handlers]) {
-            await handler(event);
+        const handlersSnapshot = [...handlers];
+        const errors: unknown[] = [];
+
+        for (const handler of handlersSnapshot) {
+            try {
+                await handler(event);
+            } catch (error) {
+                errors.push(error);
+            }
+        }
+
+        if (errors.length > 0) {
+            throw new AggregateError(
+                errors,
+                `One or more handlers failed while publishing "${event.eventType}"`
+            );
         }
     }
 

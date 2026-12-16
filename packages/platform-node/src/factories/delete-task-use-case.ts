@@ -29,6 +29,7 @@ export function createDeleteTaskUseCase(
     return new DeleteTask(
         repository,
         databaseManager.unitOfWork,
+        clock,
         idGenerator,
         eventBus
     );

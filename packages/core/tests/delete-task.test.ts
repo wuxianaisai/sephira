@@ -5,6 +5,7 @@ import { DeleteTask } from "../src/application/use-cases/delete-task.js";
 import type { Repository } from "../src/application/ports/repository.js";
 import type { UnitOfWork } from "../src/application/ports/unit-of-work.js";
 import type { EventBus } from "../src/application/ports/event-bus.js";
+import type { Clock } from "../src/shared/clock.js";
 
 import { Task } from "../src/domain/entities/task.js";
 import { TaskDeletedEvent } from "../src/domain/events/task-deleted.event.js";
@@ -50,9 +51,18 @@ class TestUnitOfWork implements UnitOfWork {
 }
 
 describe("DeleteTask", () => {
+    const fixedDate = new Date("2026-12-16T10:00:00.000Z");
+
+    function createClock(): Clock {
+        return {
+            now: () => new Date(fixedDate)
+        };
+    }
+
     function setup() {
         const repository = new InMemoryTaskRepository();
         const unitOfWork = new TestUnitOfWork();
+        const clock = createClock();
 
         const task = new Task({
             id: toEntityId("task-1"),
@@ -63,7 +73,11 @@ describe("DeleteTask", () => {
 
         repository.items.set(task.id, task);
 
-        const useCase = new DeleteTask(repository, unitOfWork);
+        const useCase = new DeleteTask(
+            repository,
+            unitOfWork,
+            clock
+        );
 
         return { repository, unitOfWork, useCase, task };
     }
@@ -114,6 +128,7 @@ describe("DeleteTask", () => {
     it("publishes TaskDeletedEvent after successful deletion", async () => {
         const repository = new InMemoryTaskRepository();
         const unitOfWork = new TestUnitOfWork();
+        const clock = createClock();
 
         const task = new Task({
             id: toEntityId("task-2"),
@@ -140,6 +155,7 @@ describe("DeleteTask", () => {
         const useCase = new DeleteTask(
             repository,
             unitOfWork,
+            clock,
             idGenerator,
             eventBus
         );
@@ -155,7 +171,7 @@ describe("DeleteTask", () => {
         expect(event.eventType).toBe("task.deleted");
         expect(event.eventId).toBe("event-1");
         expect(event.aggregateId).toBe(task.id);
-        expect(event.occurredAt).toBeInstanceOf(Date);
+        expect(event.occurredAt).toEqual(fixedDate);
 
         expect((event as TaskDeletedEvent).title).toBe("Task to delete");
     });
@@ -163,6 +179,7 @@ describe("DeleteTask", () => {
     it("does not publish an event when deletion fails", async () => {
         const repository = new InMemoryTaskRepository();
         const unitOfWork = new TestUnitOfWork();
+        const clock = createClock();
 
         const task = new Task({
             id: toEntityId("task-3"),
@@ -189,6 +206,7 @@ describe("DeleteTask", () => {
         const useCase = new DeleteTask(
             repository,
             unitOfWork,
+            clock,
             idGenerator,
             eventBus
         );
@@ -204,6 +222,7 @@ describe("DeleteTask", () => {
     it("does not publish an event when the task does not exist", async () => {
         const repository = new InMemoryTaskRepository();
         const unitOfWork = new TestUnitOfWork();
+        const clock = createClock();
 
         const eventBus: EventBus = {
             publish: vi.fn(async (_event: DomainEvent) => { }),
@@ -217,6 +236,7 @@ describe("DeleteTask", () => {
         const useCase = new DeleteTask(
             repository,
             unitOfWork,
+            clock,
             idGenerator,
             eventBus
         );
@@ -228,5 +248,31 @@ describe("DeleteTask", () => {
         ).rejects.toThrow("Task not found");
 
         expect(eventBus.publish).not.toHaveBeenCalled();
+    });
+
+    it("requires an IdGenerator before starting the transaction when EventBus is configured", async () => {
+        const { repository, unitOfWork, task } = setup();
+
+        const eventBus: EventBus = {
+            publish: vi.fn(async (_event: DomainEvent) => { }),
+            subscribe: vi.fn(() => () => { })
+        };
+
+        const useCase = new DeleteTask(
+            repository,
+            unitOfWork,
+            createClock(),
+            undefined,
+            eventBus
+        );
+
+        await expect(
+            useCase.execute({ id: task.id })
+        ).rejects.toThrow(
+            "IdGenerator is required when EventBus is provided"
+        );
+
+        expect(unitOfWork.executeCount).toBe(0);
+        expect(await repository.findById(task.id)).toBe(task);
     });
 });

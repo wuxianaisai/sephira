@@ -94,15 +94,37 @@ describe("InMemoryEventBus", () => {
         expect(handler).toHaveBeenCalledOnce();
     });
 
-    it("propagates handler errors", async () => {
+    it("runs all subscribers and aggregates handler errors", async () => {
         const bus = new InMemoryEventBus();
 
-        bus.subscribe("task.created", async () => {
-            throw new Error("Handler failed");
+        const firstError = new Error("First handler failed");
+        const secondError = new Error("Second handler failed");
+
+        const firstHandler = vi.fn(async () => {
+            throw firstError;
         });
+
+        const secondHandler = vi.fn(async () => {
+            throw secondError;
+        });
+
+        const thirdHandler = vi.fn();
+
+        bus.subscribe("task.created", firstHandler);
+        bus.subscribe("task.created", secondHandler);
+        bus.subscribe("task.created", thirdHandler);
 
         await expect(
             bus.publish(createEvent())
-        ).rejects.toThrow("Handler failed");
+        ).rejects.toMatchObject({
+            message: expect.stringContaining(
+                'task.created'
+            ),
+            errors: [firstError, secondError]
+        });
+
+        expect(firstHandler).toHaveBeenCalledOnce();
+        expect(secondHandler).toHaveBeenCalledOnce();
+        expect(thirdHandler).toHaveBeenCalledOnce();
     });
 });

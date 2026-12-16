@@ -1,10 +1,14 @@
-import type { EntityId } from "../../shared/identity.js";
+import type { Clock } from "../../shared/clock.js";
+import type {
+    EntityId,
+    IdGenerator
+} from "../../shared/identity.js";
 
 import { NotFoundError } from "../../shared/errors.js";
+
 import type { Repository } from "../ports/repository.js";
 import type { UnitOfWork } from "../ports/unit-of-work.js";
 import type { EventBus } from "../ports/event-bus.js";
-import type { IdGenerator } from "../../shared/identity.js";
 
 import type { Task } from "../../domain/entities/task.js";
 import { TaskDeletedEvent } from "../../domain/events/task-deleted.event.js";
@@ -17,11 +21,18 @@ export class DeleteTask {
     constructor(
         private readonly taskRepository: Repository<Task>,
         private readonly unitOfWork: UnitOfWork,
+        private readonly clock: Clock,
         private readonly idGenerator?: IdGenerator,
         private readonly eventBus?: EventBus
     ) { }
 
     async execute(input: DeleteTaskInput): Promise<void> {
+        if (this.eventBus && !this.idGenerator) {
+            throw new Error(
+                "IdGenerator is required when EventBus is provided"
+            );
+        }
+
         let deletedTask: Task | undefined;
 
         await this.unitOfWork.execute(async () => {
@@ -37,17 +48,11 @@ export class DeleteTask {
         });
 
         if (this.eventBus && deletedTask) {
-            if (!this.idGenerator) {
-                throw new Error(
-                    "IdGenerator is required when EventBus is provided"
-                );
-            }
-
             await this.eventBus.publish(
                 new TaskDeletedEvent({
-                    eventId: this.idGenerator.generate(),
+                    eventId: this.idGenerator!.generate(),
                     aggregateId: deletedTask.id,
-                    occurredAt: new Date(),
+                    occurredAt: this.clock.now(),
                     title: deletedTask.title
                 })
             );

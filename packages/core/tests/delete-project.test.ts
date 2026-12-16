@@ -19,13 +19,14 @@ import type {
 
 describe("DeleteProject", () => {
     const projectId = "project-1" as EntityId;
+    const fixedDate = new Date("2026-12-16T10:00:00.000Z");
 
     function createTestEnvironment() {
         const project = new Project({
             id: projectId,
             title: "Test project",
-            createdAt: new Date(),
-            updatedAt: new Date()
+            createdAt: new Date("2026-12-15T10:00:00.000Z"),
+            updatedAt: new Date("2026-12-15T10:00:00.000Z")
         });
 
         const projects = new Map<EntityId, Project>([
@@ -48,9 +49,15 @@ describe("DeleteProject", () => {
             execute: vi.fn(async (operation) => operation())
         };
 
-        const useCase = new DeleteProject(repository, unitOfWork);
+        const clock = new FixedClock(fixedDate);
 
-        return { useCase, repository, unitOfWork, projects };
+        const useCase = new DeleteProject(
+            repository,
+            unitOfWork,
+            clock
+        );
+
+        return { useCase, repository, unitOfWork, projects, clock };
     }
 
     it("deletes an existing project", async () => {
@@ -101,7 +108,8 @@ describe("DeleteProject", () => {
     });
 
     it("publishes ProjectDeletedEvent after successful deletion", async () => {
-        const { repository, unitOfWork, projects } = createTestEnvironment();
+        const { repository, unitOfWork, projects, clock } =
+            createTestEnvironment();
 
         const publishedEvents: DomainEvent[] = [];
 
@@ -119,6 +127,7 @@ describe("DeleteProject", () => {
         const useCase = new DeleteProject(
             repository,
             unitOfWork,
+            clock,
             idGenerator,
             eventBus
         );
@@ -134,12 +143,12 @@ describe("DeleteProject", () => {
         expect(event.eventType).toBe("project.deleted");
         expect(event.eventId).toBe("event-1");
         expect(event.aggregateId).toBe(projectId);
-        expect(event.occurredAt).toBeInstanceOf(Date);
+        expect(event.occurredAt).toEqual(fixedDate);
         expect((event as ProjectDeletedEvent).title).toBe("Test project");
     });
 
     it("does not publish an event when deletion fails", async () => {
-        const { repository, unitOfWork } = createTestEnvironment();
+        const { repository, unitOfWork, clock } = createTestEnvironment();
 
         vi.mocked(repository.delete).mockRejectedValueOnce(
             new Error("Database error")
@@ -157,6 +166,7 @@ describe("DeleteProject", () => {
         const useCase = new DeleteProject(
             repository,
             unitOfWork,
+            clock,
             idGenerator,
             eventBus
         );
@@ -169,7 +179,7 @@ describe("DeleteProject", () => {
     });
 
     it("does not publish an event when the project does not exist", async () => {
-        const { repository, unitOfWork } = createTestEnvironment();
+        const { repository, unitOfWork, clock } = createTestEnvironment();
 
         const eventBus: EventBus = {
             publish: vi.fn(async (_event: DomainEvent) => {}),
@@ -183,6 +193,7 @@ describe("DeleteProject", () => {
         const useCase = new DeleteProject(
             repository,
             unitOfWork,
+            clock,
             idGenerator,
             eventBus
         );
@@ -192,5 +203,31 @@ describe("DeleteProject", () => {
         ).rejects.toBeInstanceOf(NotFoundError);
 
         expect(eventBus.publish).not.toHaveBeenCalled();
+    });
+
+    it("requires an IdGenerator before starting the transaction when EventBus is configured", async () => {
+        const { repository, unitOfWork, clock } = createTestEnvironment();
+
+        const eventBus: EventBus = {
+            publish: vi.fn(async (_event: DomainEvent) => {}),
+            subscribe: vi.fn(() => () => {})
+        };
+
+        const useCase = new DeleteProject(
+            repository,
+            unitOfWork,
+            clock,
+            undefined,
+            eventBus
+        );
+
+        await expect(
+            useCase.execute({ id: projectId })
+        ).rejects.toThrow(
+            "IdGenerator is required when EventBus is provided"
+        );
+
+        expect(unitOfWork.execute).not.toHaveBeenCalled();
+        expect(repository.delete).not.toHaveBeenCalled();
     });
 });
