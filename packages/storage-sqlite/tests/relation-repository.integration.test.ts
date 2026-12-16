@@ -1,0 +1,272 @@
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it
+} from "vitest";
+
+import { Relation, toEntityId } from "@sephira/core";
+import type { EntityId } from "@sephira/core";
+
+import { SqliteDatabase } from "../src/database/sqlite-database.js";
+import { MigrationRunner } from "../src/migrations/migration-runner.js";
+import { defaultMigrations } from "../src/migrations/index.js";
+import { SqliteRelationRepository } from "../src/repositories/sqlite-relation-repository.js";
+
+describe("SqliteRelationRepository", () => {
+    let database: SqliteDatabase;
+    let repository: SqliteRelationRepository;
+
+    const now = new Date("2026-01-01T10:00:00.000Z");
+
+    const entityIds = [
+        "entity-1",
+        "entity-2",
+        "entity-3"
+    ].map(toEntityId);
+
+    function createRelation(
+        id: string,
+        sourceId: EntityId,
+        targetId: EntityId,
+        type = "depends_on"
+    ): Relation {
+        return new Relation({
+            id: toEntityId(id),
+            sourceId,
+            targetId,
+            type,
+            createdAt: now
+        });
+    }
+
+    beforeEach(async () => {
+        database = new SqliteDatabase();
+        await database.initialize();
+
+        new MigrationRunner(
+            database.connection,
+            defaultMigrations
+        ).run();
+
+        repository = new SqliteRelationRepository(
+            database.connection
+        );
+
+        for (const id of entityIds) {
+            database.connection.run(
+                `INSERT INTO entities (
+                    id,
+                    type,
+                    data,
+                    created_at,
+                    updated_at
+                ) VALUES (?, ?, ?, ?, ?)`,
+                [
+                    id,
+                    "task",
+                    "{}",
+                    now.toISOString(),
+                    now.toISOString()
+                ]
+            );
+        }
+    });
+
+    afterEach(() => {
+        database.close();
+    });
+
+    it("should save and restore a relation", async () => {
+        const relation = createRelation(
+            "relation-1",
+            entityIds[0]!,
+            entityIds[1]!
+        );
+
+        await repository.save(relation);
+
+        const restored = await repository.findById(relation.id);
+
+        expect(restored).toBeInstanceOf(Relation);
+        expect(restored?.sourceId).toBe(relation.sourceId);
+        expect(restored?.targetId).toBe(relation.targetId);
+        expect(restored?.type).toBe("depends_on");
+    });
+
+    it("should return all relations", async () => {
+        await repository.save(
+            createRelation("relation-1", entityIds[0]!, entityIds[1]!)
+        );
+
+        await repository.save(
+            createRelation("relation-2", entityIds[1]!, entityIds[2]!)
+        );
+
+        const relations = await repository.findAll();
+
+        expect(relations).toHaveLength(2);
+    });
+
+    it("should filter relations by source ID", async () => {
+        await repository.save(
+            createRelation("relation-1", entityIds[0]!, entityIds[1]!)
+        );
+
+        await repository.save(
+            createRelation("relation-2", entityIds[1]!, entityIds[2]!)
+        );
+
+        const relations = await repository.findBySourceId(entityIds[0]!);
+
+        expect(relations).toHaveLength(1);
+        expect(relations[0]?.id).toBe("relation-1");
+    });
+
+    it("should filter relations by target ID", async () => {
+        await repository.save(
+            createRelation("relation-1", entityIds[0]!, entityIds[1]!)
+        );
+
+        await repository.save(
+            createRelation("relation-2", entityIds[2]!, entityIds[1]!)
+        );
+
+        const relations = await repository.findByTargetId(entityIds[1]!);
+
+        expect(relations).toHaveLength(2);
+    });
+
+    it("should find relations connected to an entity", async () => {
+        await repository.save(
+            createRelation("relation-1", entityIds[0]!, entityIds[1]!)
+        );
+
+        await repository.save(
+            createRelation("relation-2", entityIds[1]!, entityIds[2]!)
+        );
+
+        const relations = await repository.findByEntityId(entityIds[1]!);
+
+        expect(relations).toHaveLength(2);
+    });
+
+    it("should filter relations by type", async () => {
+        await repository.save(
+            createRelation(
+                "relation-1",
+                entityIds[0]!,
+                entityIds[1]!,
+                "depends_on"
+            )
+        );
+
+        await repository.save(
+            createRelation(
+                "relation-2",
+                entityIds[1]!,
+                entityIds[2]!,
+                "blocks"
+            )
+        );
+
+        const relations = await repository.findByType("blocks");
+
+        expect(relations).toHaveLength(1);
+        expect(relations[0]?.type).toBe("blocks");
+    });
+
+    it("should update an existing relation", async () => {
+        const relation = createRelation(
+            "relation-1",
+            entityIds[0]!,
+            entityIds[1]!
+        );
+
+        await repository.save(relation);
+
+        const updated = createRelation(
+            "relation-1",
+            entityIds[0]!,
+            entityIds[2]!,
+            "blocks"
+        );
+
+        await repository.save(updated);
+
+        const restored = await repository.findById(updated.id);
+
+        expect(restored?.targetId).toBe(entityIds[2]);
+        expect(restored?.type).toBe("blocks");
+        expect(await repository.findAll()).toHaveLength(1);
+    });
+
+    it("should delete a relation", async () => {
+        const relation = createRelation(
+            "relation-1",
+            entityIds[0]!,
+            entityIds[1]!
+        );
+
+        await repository.save(relation);
+        await repository.delete(relation.id);
+
+        expect(await repository.findById(relation.id)).toBeNull();
+        expect(await repository.exists(relation.id)).toBe(false);
+    });
+
+    it("should delete all relations connected to an entity", async () => {
+        await repository.save(
+            createRelation("relation-1", entityIds[0]!, entityIds[1]!)
+        );
+
+        await repository.save(
+            createRelation("relation-2", entityIds[1]!, entityIds[2]!)
+        );
+
+        await repository.save(
+            createRelation("relation-3", entityIds[0]!, entityIds[2]!)
+        );
+
+        await repository.deleteByEntityId(entityIds[1]!);
+
+        const remaining = await repository.findAll();
+
+        expect(remaining).toHaveLength(1);
+        expect(remaining[0]?.id).toBe("relation-3");
+    });
+
+    it("should reject relations with missing entities", async () => {
+        const relation = createRelation(
+            "relation-1",
+            entityIds[0]!,
+            toEntityId("missing-entity")
+        );
+
+        await expect(repository.save(relation)).rejects.toThrow();
+    });
+
+    it("should cascade delete relations when an entity is deleted", async () => {
+        const relation = createRelation(
+            "relation-1",
+            entityIds[0]!,
+            entityIds[1]!
+        );
+
+        await repository.save(relation);
+
+        database.connection.run(
+            "DELETE FROM entities WHERE id = ?",
+            [entityIds[0]!]
+        );
+
+        expect(await repository.findAll()).toHaveLength(0);
+    });
+
+    it("should return false for a missing relation", async () => {
+        expect(
+            await repository.exists(toEntityId("missing-relation"))
+        ).toBe(false);
+    });
+});

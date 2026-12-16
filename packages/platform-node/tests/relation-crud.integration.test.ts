@@ -1,0 +1,124 @@
+import { describe, it, expect, afterEach } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { NotFoundError } from "@sephira/core";
+import { defaultMigrations } from "@sephira/storage-sqlite";
+
+import {
+    NodeSqliteDatabaseManager,
+    createTaskUseCase,
+    createRelationUseCase,
+    createGetRelationUseCase,
+    createListRelationsUseCase,
+    createDeleteRelationUseCase
+} from "../src/index.js";
+
+describe("Relation CRUD integration", () => {
+    let manager: NodeSqliteDatabaseManager | undefined;
+    let directory: string | undefined;
+
+    afterEach(async () => {
+        await manager?.close();
+        manager = undefined;
+
+        if (directory) {
+            await rm(directory, { recursive: true, force: true });
+            directory = undefined;
+        }
+    });
+
+    it("completes the relation lifecycle using SQLite", async () => {
+        directory = await mkdtemp(
+            join(tmpdir(), "sephira-relation-crud-")
+        );
+
+        const databasePath = join(directory, "sephira.sqlite");
+
+        manager = new NodeSqliteDatabaseManager(
+            databasePath,
+            defaultMigrations
+        );
+
+        await manager.initialize();
+
+        // Create two entities to relate.
+        const createTask = createTaskUseCase(manager);
+
+        const sourceTask = await createTask.execute({
+            title: "Learn TypeScript"
+        });
+
+        const targetTask = await createTask.execute({
+            title: "Build Sephira"
+        });
+
+        // Create relation.
+        const createRelation = createRelationUseCase(manager);
+
+        const created = await createRelation.execute({
+            sourceId: sourceTask.id,
+            targetId: targetTask.id,
+            type: "depends_on"
+        });
+
+        expect(created.id).toBeTruthy();
+        expect(created.sourceId).toBe(sourceTask.id);
+        expect(created.targetId).toBe(targetTask.id);
+        expect(created.type).toBe("depends_on");
+
+        // Get relation.
+        const getRelation = createGetRelationUseCase(manager);
+
+        const found = await getRelation.execute({
+            id: created.id
+        });
+
+        expect(found.id).toBe(created.id);
+        expect(found.type).toBe("depends_on");
+
+        // List relations.
+        const listRelations = createListRelationsUseCase(manager);
+
+        const allRelations = await listRelations.execute();
+
+        expect(allRelations).toHaveLength(1);
+
+        const sourceRelations = await listRelations.execute({
+            sourceId: sourceTask.id
+        });
+
+        expect(sourceRelations).toHaveLength(1);
+        expect(sourceRelations[0]?.id).toBe(created.id);
+
+        const entityRelations = await listRelations.execute({
+            entityId: targetTask.id
+        });
+
+        expect(entityRelations).toHaveLength(1);
+        expect(entityRelations[0]?.id).toBe(created.id);
+
+        const typedRelations = await listRelations.execute({
+            type: "depends_on"
+        });
+
+        expect(typedRelations).toHaveLength(1);
+
+        // Delete relation.
+        const deleteRelation = createDeleteRelationUseCase(manager);
+
+        await deleteRelation.execute({
+            id: created.id
+        });
+
+        const remainingRelations = await listRelations.execute();
+
+        expect(remainingRelations).toHaveLength(0);
+
+        // Verify that the deleted relation cannot be retrieved.
+        await expect(
+            getRelation.execute({ id: created.id })
+        ).rejects.toBeInstanceOf(NotFoundError);
+    });
+});

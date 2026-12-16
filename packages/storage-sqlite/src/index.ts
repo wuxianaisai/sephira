@@ -24,3 +24,13 @@ export {
   initialSchemaMigration,
   relationsMigration
 } from "./migrations/index.js";
+
+export {
+  SqliteRelationRepository,
+  createSqliteRelationRepository
+} from "./repositories/sqlite-relation-repository.js";
+
+export {
+  serializeRelation,
+  deserializeRelation
+} from "./serializers/relation-serializer.js";

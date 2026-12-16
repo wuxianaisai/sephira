@@ -11,3 +11,7 @@ export { createUpdateProjectUseCase } from "./factories/update-project-use-case.
 export { createDeleteProjectUseCase } from "./factories/delete-project-use-case.js";
 export { createGetProjectUseCase } from "./factories/get-project-use-case.js";
 export { createListProjectsUseCase } from "./factories/list-projects-use-case.js";
+export { createRelationUseCase } from "./factories/create-relation-use-case.js";
+export { createGetRelationUseCase } from "./factories/get-relation-use-case.js";
+export { createListRelationsUseCase } from "./factories/list-relations-use-case.js";
+export { createDeleteRelationUseCase } from "./factories/delete-relation-use-case.js";
