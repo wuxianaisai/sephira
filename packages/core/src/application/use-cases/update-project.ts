@@ -1,10 +1,22 @@
 import type { Clock } from "../../shared/clock.js";
-import type { EntityId } from "../../shared/identity.js";
-import { NotFoundError, ValidationError } from "../../shared/errors.js";
+import type {
+    EntityId,
+    IdGenerator
+} from "../../shared/identity.js";
+
+import {
+    NotFoundError,
+    ValidationError
+} from "../../shared/errors.js";
+
 import { Project } from "../../domain/entities/project.js";
 import type { ProjectStatus } from "../../domain/entities/project.js";
+import { ProjectUpdatedEvent } from "../../domain/events/project-updated.event.js";
+
 import type { Repository } from "../ports/repository.js";
 import type { UnitOfWork } from "../ports/unit-of-work.js";
+import type { EventBus } from "../ports/event-bus.js";
+
 import {
     assertNonEmptyString,
     assertOptionalString
@@ -21,8 +33,10 @@ export class UpdateProject {
     constructor(
         private readonly projectRepository: Repository<Project>,
         private readonly unitOfWork: UnitOfWork,
-        private readonly clock: Clock
-    ) { }
+        private readonly clock: Clock,
+        private readonly idGenerator?: IdGenerator,
+        private readonly eventBus?: EventBus
+    ) {}
 
     async execute(input: UpdateProjectInput): Promise<Project> {
         if (
@@ -30,7 +44,9 @@ export class UpdateProject {
             input.description === undefined &&
             input.status === undefined
         ) {
-            throw new ValidationError("At least one field must be provided");
+            throw new ValidationError(
+                "At least one field must be provided"
+            );
         }
 
         if (input.title !== undefined) {
@@ -48,7 +64,7 @@ export class UpdateProject {
             throw new ValidationError("Invalid project status");
         }
 
-        return this.unitOfWork.execute(async () => {
+        const updatedProject = await this.unitOfWork.execute(async () => {
             const existing = await this.projectRepository.findById(input.id);
 
             if (!existing) {
@@ -74,5 +90,26 @@ export class UpdateProject {
 
             return updated;
         });
+
+        if (this.eventBus) {
+            if (!this.idGenerator) {
+                throw new Error(
+                    "IdGenerator is required when EventBus is configured"
+                );
+            }
+
+            const event = new ProjectUpdatedEvent({
+                eventId: this.idGenerator.generate(),
+                aggregateId: updatedProject.id,
+                occurredAt: updatedProject.updatedAt,
+                title: updatedProject.title,
+                description: updatedProject.description,
+                status: updatedProject.status
+            });
+
+            await this.eventBus.publish(event);
+        }
+
+        return updatedProject;
     }
 }

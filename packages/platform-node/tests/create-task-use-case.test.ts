@@ -4,14 +4,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
-    createTaskUseCase,
-    NodeSqliteDatabaseManager
-} from "../src/index.js";
-
-import {
     createSqliteTaskRepository,
     initialSchemaMigration
 } from "@sephira/storage-sqlite";
+
+import {
+    createTaskUseCase,
+    NodeSqliteDatabaseManager,
+    InMemoryEventBus
+} from "../src/index.js";
+
+import { TaskCreatedEvent } from "@sephira/core";
 
 describe("createTaskUseCase", () => {
     let directory: string | null = null;
@@ -27,6 +30,47 @@ describe("createTaskUseCase", () => {
             await rm(directory, { recursive: true, force: true });
             directory = null;
         }
+    });
+
+    it("publishes TaskCreatedEvent after creating and persisting a task", async () => {
+        directory = await mkdtemp(join(tmpdir(), "sephira-events-"));
+
+        manager = new NodeSqliteDatabaseManager(
+            join(directory, "sephira.sqlite"),
+            [initialSchemaMigration]
+        );
+
+        await manager.initialize();
+
+        const eventBus = new InMemoryEventBus();
+        const receivedEvents: TaskCreatedEvent[] = [];
+
+        eventBus.subscribe<TaskCreatedEvent>(
+            "task.created",
+            (event) => {
+                receivedEvents.push(event);
+            }
+        );
+
+        const createTask = createTaskUseCase(
+            manager,
+            eventBus
+        );
+
+        const createdTask = await createTask.execute({
+            title: "Build Sephira",
+            description: "Test domain event integration"
+        });
+
+        expect(receivedEvents).toHaveLength(1);
+
+        const event = receivedEvents[0]!;
+
+        expect(event.eventType).toBe("task.created");
+        expect(event.aggregateId).toBe(createdTask.id);
+        expect(event.title).toBe("Build Sephira");
+        expect(event.eventId).toBeTruthy();
+        expect(event.occurredAt).toBeInstanceOf(Date);
     });
 
     it("creates and automatically persists a task", async () => {

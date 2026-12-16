@@ -1,14 +1,21 @@
 import { describe, it, expect, afterEach } from "vitest";
+
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { NotFoundError } from "@sephira/core";
+import {
+    NotFoundError,
+    ProjectCreatedEvent,
+    ProjectUpdatedEvent,
+    ProjectDeletedEvent
+} from "@sephira/core";
 
 import { defaultMigrations } from "@sephira/storage-sqlite";
 
 import {
     NodeSqliteDatabaseManager,
+    InMemoryEventBus,
     createProjectUseCase,
     createUpdateProjectUseCase,
     createDeleteProjectUseCase,
@@ -72,10 +79,11 @@ describe("Project CRUD integration", () => {
         const updated = await updateProject.execute({
             id: created.id,
             title: "Master TypeScript",
-            status: "on_hold" as never
+            status: "on_hold"
         });
 
         expect(updated.title).toBe("Master TypeScript");
+        expect(updated.status).toBe("on_hold");
 
         // List
         const listProjects = createListProjectsUseCase(manager);
@@ -100,5 +108,185 @@ describe("Project CRUD integration", () => {
         await expect(
             getProject.execute({ id: created.id })
         ).rejects.toBeInstanceOf(NotFoundError);
+    });
+
+    it("publishes ProjectCreatedEvent after creating and persisting a project", async () => {
+        directory = await mkdtemp(
+            join(tmpdir(), "sephira-project-events-")
+        );
+
+        manager = new NodeSqliteDatabaseManager(
+            join(directory, "sephira.sqlite"),
+            defaultMigrations
+        );
+
+        await manager.initialize();
+
+        const eventBus = new InMemoryEventBus();
+        const receivedEvents: ProjectCreatedEvent[] = [];
+
+        eventBus.subscribe<ProjectCreatedEvent>(
+            "project.created",
+            (event) => {
+                receivedEvents.push(event);
+            }
+        );
+
+        const createProject = createProjectUseCase(
+            manager,
+            eventBus
+        );
+
+        const created = await createProject.execute({
+            title: "Build Sephira",
+            description: "Test project event integration"
+        });
+
+        expect(receivedEvents).toHaveLength(1);
+
+        const event = receivedEvents[0]!;
+
+        expect(event.eventType).toBe("project.created");
+        expect(event.aggregateId).toBe(created.id);
+        expect(event.title).toBe("Build Sephira");
+        expect(event.eventId).toBeTruthy();
+        expect(event.occurredAt).toBeInstanceOf(Date);
+
+        const getProject = createGetProjectUseCase(manager);
+
+        const restored = await getProject.execute({
+            id: created.id
+        });
+
+        expect(restored.id).toBe(created.id);
+        expect(restored.title).toBe("Build Sephira");
+    });
+
+    it("publishes ProjectUpdatedEvent after updating and persisting a project", async () => {
+        directory = await mkdtemp(
+            join(tmpdir(), "sephira-project-updated-")
+        );
+
+        manager = new NodeSqliteDatabaseManager(
+            join(directory, "sephira.sqlite"),
+            defaultMigrations
+        );
+
+        await manager.initialize();
+
+        const eventBus = new InMemoryEventBus();
+        const receivedEvents: ProjectUpdatedEvent[] = [];
+
+        eventBus.subscribe<ProjectUpdatedEvent>(
+            "project.updated",
+            (event) => {
+                receivedEvents.push(event);
+            }
+        );
+
+        const created = await createProjectUseCase(manager).execute({
+            title: "Original project",
+            description: "Original description"
+        });
+
+        const updateProject = createUpdateProjectUseCase(
+            manager,
+            eventBus
+        );
+
+        const updated = await updateProject.execute({
+            id: created.id,
+            title: "Updated project",
+            description: "Updated description",
+            status: "completed"
+        });
+
+        expect(receivedEvents).toHaveLength(1);
+
+        const event = receivedEvents[0]!;
+
+        expect(event.eventType).toBe("project.updated");
+        expect(event.aggregateId).toBe(created.id);
+        expect(event.title).toBe("Updated project");
+        expect(event.description).toBe("Updated description");
+        expect(event.status).toBe("completed");
+        expect(event.eventId).toBeTruthy();
+        expect(event.occurredAt).toBeInstanceOf(Date);
+
+        expect(updated.title).toBe("Updated project");
+        expect(updated.description).toBe("Updated description");
+        expect(updated.status).toBe("completed");
+
+        const restored = await createGetProjectUseCase(manager).execute({
+            id: created.id
+        });
+
+        expect(restored.title).toBe("Updated project");
+        expect(restored.description).toBe("Updated description");
+        expect(restored.status).toBe("completed");
+    });
+
+    it("publishes ProjectDeletedEvent after deleting a project", async () => {
+        directory = await mkdtemp(
+            join(tmpdir(), "sephira-project-deleted-")
+        );
+
+        manager = new NodeSqliteDatabaseManager(
+            join(directory, "sephira.sqlite"),
+            defaultMigrations
+        );
+
+        await manager.initialize();
+
+        const eventBus = new InMemoryEventBus();
+        const receivedEvents: ProjectDeletedEvent[] = [];
+
+        eventBus.subscribe<ProjectDeletedEvent>(
+            "project.deleted",
+            (event) => {
+                receivedEvents.push(event);
+            }
+        );
+
+        // Create project
+        const created = await createProjectUseCase(manager).execute({
+            title: "Project to delete",
+            description: "Test deletion event"
+        });
+
+        // Delete project
+        const deleteProject = createDeleteProjectUseCase(
+            manager,
+            eventBus
+        );
+
+        await deleteProject.execute({
+            id: created.id
+        });
+
+        // Verify that project was deleted from SQLite
+        const remainingProjects = await createListProjectsUseCase(
+            manager
+        ).execute();
+
+        expect(remainingProjects).toHaveLength(0);
+
+        await expect(
+            createGetProjectUseCase(manager).execute({
+                id: created.id
+            })
+        ).rejects.toBeInstanceOf(NotFoundError);
+
+        // Verify published event
+        expect(receivedEvents).toHaveLength(1);
+
+        const event = receivedEvents[0]!;
+
+        expect(event).toBeInstanceOf(ProjectDeletedEvent);
+        expect(event.eventType).toBe("project.deleted");
+        expect(event.aggregateId).toBe(created.id);
+        expect(event.title).toBe("Project to delete");
+        expect(event.eventId).toBeTruthy();
+        expect(event.occurredAt).toBeInstanceOf(Date);
     });
 });

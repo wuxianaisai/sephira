@@ -1,15 +1,21 @@
 import { describe, it, expect, vi } from "vitest";
+
 import {
     UpdateProject,
     FixedClock,
     Project,
     NotFoundError,
-    ValidationError
+    ValidationError,
+    ProjectUpdatedEvent
 } from "../src/index.js";
+
 import type {
     Repository,
     UnitOfWork,
-    EntityId
+    EntityId,
+    EventBus,
+    DomainEvent,
+    IdGenerator
 } from "../src/index.js";
 
 describe("UpdateProject", () => {
@@ -51,7 +57,13 @@ describe("UpdateProject", () => {
             new FixedClock(now)
         );
 
-        return { useCase, repository, unitOfWork, projects, originalProject };
+        return {
+            useCase,
+            repository,
+            unitOfWork,
+            projects,
+            originalProject
+        };
     }
 
     it("updates the project title", async () => {
@@ -133,7 +145,10 @@ describe("UpdateProject", () => {
         const { useCase } = createTestEnvironment();
 
         await expect(
-            useCase.execute({ id: "missing" as EntityId, title: "New title" })
+            useCase.execute({
+                id: "missing" as EntityId,
+                title: "New title"
+            })
         ).rejects.toBeInstanceOf(NotFoundError);
     });
 
@@ -165,5 +180,99 @@ describe("UpdateProject", () => {
         });
 
         expect(unitOfWork.execute).toHaveBeenCalledOnce();
+    });
+
+    it("publishes ProjectUpdatedEvent after successful update", async () => {
+        const {
+            repository,
+            unitOfWork
+        } = createTestEnvironment();
+
+        const publishedEvents: DomainEvent[] = [];
+
+        const eventBus: EventBus = {
+            publish: vi.fn(async (event: DomainEvent) => {
+                publishedEvents.push(event);
+            }),
+            subscribe: () => () => {}
+        };
+
+        const idGenerator: IdGenerator = {
+            generate: vi.fn().mockReturnValue("event-1")
+        };
+
+        const useCase = new UpdateProject(
+            repository,
+            unitOfWork,
+            new FixedClock(now),
+            idGenerator,
+            eventBus
+        );
+
+        const updated = await useCase.execute({
+            id: projectId,
+            title: "Updated project",
+            description: "Updated description",
+            status: "completed"
+        });
+
+        expect(publishedEvents).toHaveLength(1);
+
+        const event = publishedEvents[0]!;
+
+        expect(event).toBeInstanceOf(ProjectUpdatedEvent);
+        expect(event.eventType).toBe("project.updated");
+        expect(event.eventId).toBe("event-1");
+        expect(event.aggregateId).toBe(projectId);
+        expect(event.occurredAt).toEqual(now);
+
+        expect((event as ProjectUpdatedEvent).title).toBe(
+            "Updated project"
+        );
+        expect((event as ProjectUpdatedEvent).description).toBe(
+            "Updated description"
+        );
+        expect((event as ProjectUpdatedEvent).status).toBe("completed");
+
+        expect(updated.title).toBe("Updated project");
+    });
+
+    it("does not publish ProjectUpdatedEvent when saving fails", async () => {
+        const {
+            repository,
+            unitOfWork
+        } = createTestEnvironment();
+
+        vi.spyOn(repository, "save").mockRejectedValue(
+            new Error("Database error")
+        );
+
+        const publish = vi.fn(async (_event: DomainEvent) => {});
+
+        const eventBus: EventBus = {
+            publish,
+            subscribe: () => () => {}
+        };
+
+        const idGenerator: IdGenerator = {
+            generate: vi.fn().mockReturnValue("event-1")
+        };
+
+        const useCase = new UpdateProject(
+            repository,
+            unitOfWork,
+            new FixedClock(now),
+            idGenerator,
+            eventBus
+        );
+
+        await expect(
+            useCase.execute({
+                id: projectId,
+                title: "Updated project"
+            })
+        ).rejects.toThrow("Database error");
+
+        expect(publish).not.toHaveBeenCalled();
     });
 });

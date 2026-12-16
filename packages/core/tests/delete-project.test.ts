@@ -1,14 +1,20 @@
 import { describe, it, expect, vi } from "vitest";
+
 import {
     DeleteProject,
     FixedClock,
     Project,
-    NotFoundError
+    NotFoundError,
+    ProjectDeletedEvent
 } from "../src/index.js";
+
 import type {
     Repository,
     UnitOfWork,
-    EntityId
+    EntityId,
+    EventBus,
+    DomainEvent,
+    IdGenerator
 } from "../src/index.js";
 
 describe("DeleteProject", () => {
@@ -92,5 +98,99 @@ describe("DeleteProject", () => {
         await expect(
             useCase.execute({ id: projectId })
         ).rejects.toThrow("Database error");
+    });
+
+    it("publishes ProjectDeletedEvent after successful deletion", async () => {
+        const { repository, unitOfWork, projects } = createTestEnvironment();
+
+        const publishedEvents: DomainEvent[] = [];
+
+        const eventBus: EventBus = {
+            publish: vi.fn(async (event: DomainEvent) => {
+                publishedEvents.push(event);
+            }),
+            subscribe: vi.fn(() => () => {})
+        };
+
+        const idGenerator: IdGenerator = {
+            generate: vi.fn(() => "event-1" as EntityId)
+        };
+
+        const useCase = new DeleteProject(
+            repository,
+            unitOfWork,
+            idGenerator,
+            eventBus
+        );
+
+        await useCase.execute({ id: projectId });
+
+        expect(projects.has(projectId)).toBe(false);
+        expect(eventBus.publish).toHaveBeenCalledOnce();
+
+        const event = publishedEvents[0]!;
+
+        expect(event).toBeInstanceOf(ProjectDeletedEvent);
+        expect(event.eventType).toBe("project.deleted");
+        expect(event.eventId).toBe("event-1");
+        expect(event.aggregateId).toBe(projectId);
+        expect(event.occurredAt).toBeInstanceOf(Date);
+        expect((event as ProjectDeletedEvent).title).toBe("Test project");
+    });
+
+    it("does not publish an event when deletion fails", async () => {
+        const { repository, unitOfWork } = createTestEnvironment();
+
+        vi.mocked(repository.delete).mockRejectedValueOnce(
+            new Error("Database error")
+        );
+
+        const eventBus: EventBus = {
+            publish: vi.fn(async (_event: DomainEvent) => {}),
+            subscribe: vi.fn(() => () => {})
+        };
+
+        const idGenerator: IdGenerator = {
+            generate: vi.fn(() => "event-2" as EntityId)
+        };
+
+        const useCase = new DeleteProject(
+            repository,
+            unitOfWork,
+            idGenerator,
+            eventBus
+        );
+
+        await expect(
+            useCase.execute({ id: projectId })
+        ).rejects.toThrow("Database error");
+
+        expect(eventBus.publish).not.toHaveBeenCalled();
+    });
+
+    it("does not publish an event when the project does not exist", async () => {
+        const { repository, unitOfWork } = createTestEnvironment();
+
+        const eventBus: EventBus = {
+            publish: vi.fn(async (_event: DomainEvent) => {}),
+            subscribe: vi.fn(() => () => {})
+        };
+
+        const idGenerator: IdGenerator = {
+            generate: vi.fn(() => "event-3" as EntityId)
+        };
+
+        const useCase = new DeleteProject(
+            repository,
+            unitOfWork,
+            idGenerator,
+            eventBus
+        );
+
+        await expect(
+            useCase.execute({ id: "missing" as EntityId })
+        ).rejects.toBeInstanceOf(NotFoundError);
+
+        expect(eventBus.publish).not.toHaveBeenCalled();
     });
 });

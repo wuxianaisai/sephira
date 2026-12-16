@@ -157,6 +157,16 @@ export { DeleteRelation } from "./application/use-cases/delete-relation.js";
 export type { DeleteRelationInput } from "./application/use-cases/delete-relation.js";
 
 export type {
-    RelationRepository,
-    RelationFilters
+  RelationRepository,
+  RelationFilters
 } from "./application/ports/relation-repository.js";
+
+export { ProjectCreatedEvent } from "./domain/events/project-created.event.js";
+
+export { TaskUpdatedEvent } from "./domain/events/task-updated.event.js";
+
+export { ProjectUpdatedEvent } from "./domain/events/project-updated.event.js";
+
+export { TaskDeletedEvent } from "./domain/events/task-deleted.event.js";
+
+export { ProjectDeletedEvent } from "./domain/events/project-deleted.event.js";

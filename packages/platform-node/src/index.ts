@@ -15,3 +15,4 @@ export { createRelationUseCase } from "./factories/create-relation-use-case.js";
 export { createGetRelationUseCase } from "./factories/get-relation-use-case.js";
 export { createListRelationsUseCase } from "./factories/list-relations-use-case.js";
 export { createDeleteRelationUseCase } from "./factories/delete-relation-use-case.js";
+export { InMemoryEventBus } from "./events/in-memory-event-bus.js";

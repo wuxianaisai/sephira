@@ -1,15 +1,30 @@
 import { describe, it, expect, afterEach } from "vitest";
+
 import {
     NodeSqliteDatabaseManager,
+    InMemoryEventBus,
     createTaskUseCase,
     createUpdateTaskUseCase,
     createDeleteTaskUseCase,
     createGetTaskUseCase,
     createListTasksUseCase
 } from "../src/index.js";
-import { defaultMigrations } from "@sephira/storage-sqlite";
+
+import {
+    defaultMigrations
+} from "@sephira/storage-sqlite";
+
+import {
+    TaskDeletedEvent
+} from "@sephira/core";
+
 import type { EntityId } from "@sephira/core";
-import { mkdtemp, rm } from "node:fs/promises";
+
+import {
+    mkdtemp,
+    rm
+} from "node:fs/promises";
+
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -19,13 +34,20 @@ describe("Task CRUD integration", () => {
 
     afterEach(async () => {
         await manager?.close();
+
         if (directory) {
-            await rm(directory, { recursive: true, force: true });
+            await rm(directory, {
+                recursive: true,
+                force: true
+            });
         }
     });
 
     it("should create, read, update, list and delete tasks", async () => {
-        directory = await mkdtemp(join(tmpdir(), "sephira-crud-"));
+        directory = await mkdtemp(
+            join(tmpdir(), "sephira-crud-")
+        );
+
         manager = new NodeSqliteDatabaseManager(
             join(directory, "sephira.sqlite"),
             defaultMigrations
@@ -43,7 +65,10 @@ describe("Task CRUD integration", () => {
 
         // Get
         const getTask = createGetTaskUseCase(manager);
-        const found = await getTask.execute({ id: created.id });
+
+        const found = await getTask.execute({
+            id: created.id
+        });
 
         expect(found.title).toBe("Learn TypeScript");
 
@@ -68,12 +93,69 @@ describe("Task CRUD integration", () => {
             id: created.id as EntityId
         });
 
-        const deletedTask = await getTask.execute({ id: created.id }).catch(() => null);
+        const deletedTask = await getTask
+            .execute({ id: created.id })
+            .catch(() => null);
 
         expect(deletedTask).toBeNull();
 
-        const remainingTasks = await createListTasksUseCase(manager).execute();
+        const remainingTasks = await createListTasksUseCase(
+            manager
+        ).execute();
 
         expect(remainingTasks).toHaveLength(0);
+    });
+
+    it("should publish TaskDeletedEvent after deleting a task", async () => {
+        directory = await mkdtemp(
+            join(tmpdir(), "sephira-delete-event-")
+        );
+
+        manager = new NodeSqliteDatabaseManager(
+            join(directory, "sephira.sqlite"),
+            defaultMigrations
+        );
+
+        await manager.initialize();
+
+        const eventBus = new InMemoryEventBus();
+
+        let receivedEvent: TaskDeletedEvent | undefined;
+
+        eventBus.subscribe<TaskDeletedEvent>(
+            "task.deleted",
+            (event) => {
+                receivedEvent = event;
+            }
+        );
+
+        // Create
+        const created = await createTaskUseCase(manager).execute({
+            title: "Task to delete",
+            description: "Test deletion event"
+        });
+
+        // Delete
+        await createDeleteTaskUseCase(
+            manager,
+            eventBus
+        ).execute({
+            id: created.id
+        });
+
+        // Verify database
+        const remainingTasks = await createListTasksUseCase(
+            manager
+        ).execute();
+
+        expect(remainingTasks).toHaveLength(0);
+
+        // Verify event
+        expect(receivedEvent).toBeInstanceOf(TaskDeletedEvent);
+        expect(receivedEvent?.eventType).toBe("task.deleted");
+        expect(receivedEvent?.aggregateId).toBe(created.id);
+        expect(receivedEvent?.title).toBe("Task to delete");
+        expect(receivedEvent?.eventId).toBeTruthy();
+        expect(receivedEvent?.occurredAt).toBeInstanceOf(Date);
     });
 });

@@ -1,10 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { DeleteTask } from "../src/application/use-cases/delete-task.js";
+
 import type { Repository } from "../src/application/ports/repository.js";
 import type { UnitOfWork } from "../src/application/ports/unit-of-work.js";
+import type { EventBus } from "../src/application/ports/event-bus.js";
+
 import { Task } from "../src/domain/entities/task.js";
-import { toEntityId } from "../src/shared/identity.js";
+import { TaskDeletedEvent } from "../src/domain/events/task-deleted.event.js";
+
+import {
+    toEntityId,
+    type IdGenerator
+} from "../src/shared/identity.js";
+
+import type { DomainEvent } from "../src/domain/events/domain-event.js";
 
 class InMemoryTaskRepository implements Repository<Task> {
     readonly items = new Map<string, Task>();
@@ -99,5 +109,124 @@ describe("DeleteTask", () => {
         ).rejects.toThrow("Database error");
 
         expect(await repository.findById(task.id)).toBe(task);
+    });
+
+    it("publishes TaskDeletedEvent after successful deletion", async () => {
+        const repository = new InMemoryTaskRepository();
+        const unitOfWork = new TestUnitOfWork();
+
+        const task = new Task({
+            id: toEntityId("task-2"),
+            title: "Task to delete",
+            createdAt: new Date("2026-12-15T10:00:00.000Z"),
+            updatedAt: new Date("2026-12-15T10:00:00.000Z")
+        });
+
+        repository.items.set(task.id, task);
+
+        const publishedEvents: DomainEvent[] = [];
+
+        const eventBus: EventBus = {
+            publish: vi.fn(async (event: DomainEvent) => {
+                publishedEvents.push(event);
+            }),
+            subscribe: vi.fn(() => () => { })
+        };
+
+        const idGenerator: IdGenerator = {
+            generate: vi.fn(() => toEntityId("event-1"))
+        };
+
+        const useCase = new DeleteTask(
+            repository,
+            unitOfWork,
+            idGenerator,
+            eventBus
+        );
+
+        await useCase.execute({ id: task.id });
+
+        expect(await repository.findById(task.id)).toBeNull();
+        expect(eventBus.publish).toHaveBeenCalledTimes(1);
+
+        const event = publishedEvents[0]!;
+
+        expect(event).toBeInstanceOf(TaskDeletedEvent);
+        expect(event.eventType).toBe("task.deleted");
+        expect(event.eventId).toBe("event-1");
+        expect(event.aggregateId).toBe(task.id);
+        expect(event.occurredAt).toBeInstanceOf(Date);
+
+        expect((event as TaskDeletedEvent).title).toBe("Task to delete");
+    });
+
+    it("does not publish an event when deletion fails", async () => {
+        const repository = new InMemoryTaskRepository();
+        const unitOfWork = new TestUnitOfWork();
+
+        const task = new Task({
+            id: toEntityId("task-3"),
+            title: "Task to delete",
+            createdAt: new Date("2026-12-15T10:00:00.000Z"),
+            updatedAt: new Date("2026-12-15T10:00:00.000Z")
+        });
+
+        repository.items.set(task.id, task);
+
+        vi.spyOn(repository, "delete").mockRejectedValue(
+            new Error("Database error")
+        );
+
+        const eventBus: EventBus = {
+            publish: vi.fn(async (_event: DomainEvent) => { }),
+            subscribe: vi.fn(() => () => { })
+        };
+
+        const idGenerator: IdGenerator = {
+            generate: vi.fn(() => toEntityId("event-2"))
+        };
+
+        const useCase = new DeleteTask(
+            repository,
+            unitOfWork,
+            idGenerator,
+            eventBus
+        );
+
+        await expect(
+            useCase.execute({ id: task.id })
+        ).rejects.toThrow("Database error");
+
+        expect(eventBus.publish).not.toHaveBeenCalled();
+        expect(await repository.findById(task.id)).toBe(task);
+    });
+
+    it("does not publish an event when the task does not exist", async () => {
+        const repository = new InMemoryTaskRepository();
+        const unitOfWork = new TestUnitOfWork();
+
+        const eventBus: EventBus = {
+            publish: vi.fn(async (_event: DomainEvent) => { }),
+            subscribe: vi.fn(() => () => { })
+        };
+
+        const idGenerator: IdGenerator = {
+            generate: vi.fn(() => toEntityId("event-3"))
+        };
+
+        const useCase = new DeleteTask(
+            repository,
+            unitOfWork,
+            idGenerator,
+            eventBus
+        );
+
+        await expect(
+            useCase.execute({
+                id: toEntityId("missing-task")
+            })
+        ).rejects.toThrow("Task not found");
+
+        expect(eventBus.publish).not.toHaveBeenCalled();
     });
 });

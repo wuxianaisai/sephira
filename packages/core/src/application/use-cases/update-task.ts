@@ -1,19 +1,26 @@
 import type { Clock } from "../../shared/clock.js";
-import type { EntityId } from "../../shared/identity.js";
+import type {
+    EntityId,
+    IdGenerator
+} from "../../shared/identity.js";
 
-import { NotFoundError } from "../../shared/errors.js";
+import {
+    NotFoundError,
+    ValidationError
+} from "../../shared/errors.js";
+
 import { Task } from "../../domain/entities/task.js";
 import type { TaskStatus } from "../../domain/entities/task.js";
+import { TaskUpdatedEvent } from "../../domain/events/task-updated.event.js";
 
 import type { Repository } from "../ports/repository.js";
 import type { UnitOfWork } from "../ports/unit-of-work.js";
+import type { EventBus } from "../ports/event-bus.js";
 
 import {
     assertNonEmptyString,
     assertOptionalString
 } from "../../shared/validation.js";
-
-import { ValidationError } from "../../shared/errors.js";
 
 export interface UpdateTaskInput {
     id: EntityId;
@@ -26,7 +33,9 @@ export class UpdateTask {
     constructor(
         private readonly taskRepository: Repository<Task>,
         private readonly unitOfWork: UnitOfWork,
-        private readonly clock: Clock
+        private readonly clock: Clock,
+        private readonly idGenerator?: IdGenerator,
+        private readonly eventBus?: EventBus
     ) { }
 
     async execute(input: UpdateTaskInput): Promise<Task> {
@@ -50,7 +59,9 @@ export class UpdateTask {
             input.description === undefined &&
             input.status === undefined
         ) {
-            throw new Error("At least one field must be provided");
+            throw new ValidationError(
+                "At least one field must be provided"
+            );
         }
 
         let updatedTask!: Task;
@@ -83,6 +94,25 @@ export class UpdateTask {
 
             updatedTask = task;
         });
+
+        if (this.eventBus) {
+            if (!this.idGenerator) {
+                throw new Error(
+                    "IdGenerator is required when EventBus is configured"
+                );
+            }
+
+            const event = new TaskUpdatedEvent({
+                eventId: this.idGenerator.generate(),
+                aggregateId: updatedTask.id,
+                occurredAt: updatedTask.updatedAt,
+                title: updatedTask.title,
+                description: updatedTask.description,
+                status: updatedTask.status
+            });
+
+            await this.eventBus.publish(event);
+        }
 
         return updatedTask;
     }

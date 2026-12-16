@@ -3,9 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import { UpdateTask } from "../src/application/use-cases/update-task.js";
 import type { Repository } from "../src/application/ports/repository.js";
 import type { UnitOfWork } from "../src/application/ports/unit-of-work.js";
+import type { EventBus } from "../src/application/ports/event-bus.js";
+
 import { Task } from "../src/domain/entities/task.js";
+import { TaskUpdatedEvent } from "../src/domain/events/task-updated.event.js";
+import type { DomainEvent } from "../src/domain/events/domain-event.js";
+
 import { FixedClock } from "../src/shared/clock.js";
-import { toEntityId } from "../src/shared/identity.js";
+import { toEntityId, type IdGenerator } from "../src/shared/identity.js";
 
 class InMemoryTaskRepository implements Repository<Task> {
     readonly items = new Map<string, Task>();
@@ -159,5 +164,91 @@ describe("UpdateTask", () => {
 
         expect(await repository.findById(task.id)).toBe(task);
         expect(task.title).toBe("Original task");
+    });
+
+    it("publishes TaskUpdatedEvent after successful update", async () => {
+        const { repository, unitOfWork, task } = setup();
+
+        const clock = new FixedClock(updatedAt);
+
+        const publishedEvents: DomainEvent[] = [];
+
+        const eventBus: EventBus = {
+            publish: vi.fn(async (event: DomainEvent) => {
+                publishedEvents.push(event);
+            }),
+            subscribe: () => () => {}
+        };
+
+        const idGenerator: IdGenerator = {
+            generate: vi.fn().mockReturnValue("event-1")
+        };
+
+        const useCase = new UpdateTask(
+            repository,
+            unitOfWork,
+            clock,
+            idGenerator,
+            eventBus
+        );
+
+        await useCase.execute({
+            id: task.id,
+            title: "Updated task",
+            description: "Updated description",
+            status: "in_progress"
+        });
+
+        expect(publishedEvents).toHaveLength(1);
+
+        const event = publishedEvents[0]!;
+
+        expect(event).toBeInstanceOf(TaskUpdatedEvent);
+        expect(event.eventType).toBe("task.updated");
+        expect(event.eventId).toBe("event-1");
+        expect(event.aggregateId).toBe(task.id);
+        expect(event.occurredAt).toEqual(updatedAt);
+
+        expect((event as TaskUpdatedEvent).title).toBe("Updated task");
+        expect((event as TaskUpdatedEvent).description).toBe(
+            "Updated description"
+        );
+        expect((event as TaskUpdatedEvent).status).toBe("in_progress");
+    });
+
+    it("does not publish TaskUpdatedEvent when saving fails", async () => {
+        const { repository, unitOfWork, task } = setup();
+
+        vi.spyOn(repository, "save").mockRejectedValue(
+            new Error("Database error")
+        );
+
+        const publish = vi.fn(async (_event: DomainEvent) => {});
+
+        const eventBus: EventBus = {
+            publish,
+            subscribe: () => () => {}
+        };
+
+        const idGenerator: IdGenerator = {
+            generate: vi.fn().mockReturnValue("event-1")
+        };
+
+        const useCase = new UpdateTask(
+            repository,
+            unitOfWork,
+            new FixedClock(updatedAt),
+            idGenerator,
+            eventBus
+        );
+
+        await expect(
+            useCase.execute({
+                id: task.id,
+                title: "Updated task"
+            })
+        ).rejects.toThrow("Database error");
+
+        expect(publish).not.toHaveBeenCalled();
     });
 });
