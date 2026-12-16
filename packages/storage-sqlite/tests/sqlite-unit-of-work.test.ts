@@ -26,6 +26,70 @@ describe("SqliteUnitOfWork", () => {
     database.close();
   });
 
+  it("should wait for active transactions before shutdown", async () => {
+    let releaseOperation!: () => void;
+    let notifyStarted!: () => void;
+
+    const operationStarted = new Promise<void>((resolve) => {
+      notifyStarted = resolve;
+    });
+
+    const operationGate = new Promise<void>((resolve) => {
+      releaseOperation = resolve;
+    });
+
+    const transaction = unitOfWork.execute(async () => {
+      notifyStarted();
+
+      await operationGate;
+
+      database.connection.run(
+        `INSERT INTO entities
+              (id, type, data, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?)`,
+        [
+          "shutdown-task",
+          "task",
+          '{"title":"Shutdown task"}',
+          "2026-12-16T10:00:00.000Z",
+          "2026-12-16T10:00:00.000Z"
+        ]
+      );
+    });
+
+    await operationStarted;
+
+    let shutdownCompleted = false;
+
+    const shutdown = unitOfWork.shutdown().then(() => {
+      shutdownCompleted = true;
+    });
+
+    await Promise.resolve();
+
+    expect(shutdownCompleted).toBe(false);
+
+    await expect(
+      unitOfWork.execute(async () => {
+        throw new Error("This operation must not execute");
+      })
+    ).rejects.toThrow("Unit of work is shutting down");
+
+    releaseOperation();
+
+    await transaction;
+    await shutdown;
+
+    expect(shutdownCompleted).toBe(true);
+
+    const result = database.connection.exec(
+      "SELECT id FROM entities"
+    );
+
+    expect(result[0]?.values).toEqual([
+      ["shutdown-task"]
+    ]);
+  });
 
   it("should execute the next transaction after a failed transaction", async () => {
     await expect(
