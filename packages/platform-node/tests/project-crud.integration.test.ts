@@ -1,16 +1,11 @@
-
 import { describe, it, expect, afterEach } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-    NotFoundError
-} from "@sephira/core";
+import { NotFoundError } from "@sephira/core";
 
-import {
-    initialSchemaMigration
-} from "@sephira/storage-sqlite";
+import { defaultMigrations } from "@sephira/storage-sqlite";
 
 import {
     NodeSqliteDatabaseManager,
@@ -44,7 +39,7 @@ describe("Project CRUD integration", () => {
 
         manager = new NodeSqliteDatabaseManager(
             databasePath,
-            [initialSchemaMigration]
+            defaultMigrations
         );
 
         await manager.initialize();

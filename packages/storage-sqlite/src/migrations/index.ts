@@ -1,0 +1,12 @@
+import type { Migration } from "./migration.js";
+
+import { initialSchemaMigration } from "./001-initial-schema.js";
+import { relationsMigration } from "./relations-migration.js";
+
+export const defaultMigrations: Migration[] = [
+  initialSchemaMigration,
+  relationsMigration
+];
+
+export { initialSchemaMigration } from "./001-initial-schema.js";
+export { relationsMigration } from "./relations-migration.js";

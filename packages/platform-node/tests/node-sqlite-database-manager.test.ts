@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import { NodeSqliteDatabaseManager } from "../src/database/node-sqlite-database-manager.js";
 
-import { initialSchemaMigration } from "@sephira/storage-sqlite";
+import { defaultMigrations } from "@sephira/storage-sqlite";
 
 describe("NodeSqliteDatabaseManager", () => {
   let directory: string | null = null;
@@ -33,7 +33,7 @@ describe("NodeSqliteDatabaseManager", () => {
 
     const firstManager = new NodeSqliteDatabaseManager(
       databasePath,
-      [initialSchemaMigration]
+      defaultMigrations
     );
 
     await firstManager.initialize();
@@ -62,7 +62,7 @@ describe("NodeSqliteDatabaseManager", () => {
 
     const secondManager = new NodeSqliteDatabaseManager(
       databasePath,
-      [initialSchemaMigration]
+      defaultMigrations
     );
 
     await secondManager.initialize();
@@ -85,7 +85,7 @@ describe("NodeSqliteDatabaseManager", () => {
 
     const manager = new NodeSqliteDatabaseManager(
       databasePath,
-      [initialSchemaMigration]
+      defaultMigrations
     );
 
     await manager.initialize();
@@ -94,13 +94,13 @@ describe("NodeSqliteDatabaseManager", () => {
       "SELECT COUNT(*) FROM schema_migrations"
     );
 
-    expect(result[0]?.values[0]?.[0]).toBe(1);
+    expect(result[0]?.values[0]?.[0]).toBe(2);
 
     await manager.close();
 
     const reopenedManager = new NodeSqliteDatabaseManager(
       databasePath,
-      [initialSchemaMigration]
+      defaultMigrations
     );
 
     await reopenedManager.initialize();
@@ -109,7 +109,7 @@ describe("NodeSqliteDatabaseManager", () => {
       "SELECT COUNT(*) FROM schema_migrations"
     );
 
-    expect(reopenedResult[0]?.values[0]?.[0]).toBe(1);
+    expect(reopenedResult[0]?.values[0]?.[0]).toBe(2);
 
     await reopenedManager.close();
   });

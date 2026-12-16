@@ -7,7 +7,7 @@ import {
     createGetTaskUseCase,
     createListTasksUseCase
 } from "../src/index.js";
-import { initialSchemaMigration } from "@sephira/storage-sqlite";
+import { defaultMigrations } from "@sephira/storage-sqlite";
 import type { EntityId } from "@sephira/core";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,7 +28,7 @@ describe("Task CRUD integration", () => {
         directory = await mkdtemp(join(tmpdir(), "sephira-crud-"));
         manager = new NodeSqliteDatabaseManager(
             join(directory, "sephira.sqlite"),
-            [initialSchemaMigration]
+            defaultMigrations
         );
 
         await manager.initialize();

@@ -4,8 +4,6 @@ export { MigrationRunner } from "./migrations/migration-runner.js";
 
 export type { Migration } from "./migrations/migration.js";
 
-export { initialSchemaMigration } from "./migrations/001-initial-schema.js";
-
 export { SqliteEntityRepository } from "./repositories/sqlite-entity-repository.js";
 
 export { SqliteUnitOfWork } from "./transactions/sqlite-unit-of-work.js";
@@ -21,4 +19,8 @@ export {
   createSqliteProjectRepository
 } from "./repositories/sqlite-project-repository.js";
 
-export { relationsMigration } from "./migrations/relations-migration.js";
+export {
+  defaultMigrations,
+  initialSchemaMigration,
+  relationsMigration
+} from "./migrations/index.js";
