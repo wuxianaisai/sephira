@@ -10,15 +10,10 @@ export interface RelationFilters {
 
 export interface RelationRepository {
     findById(id: EntityId): Promise<Relation | null>;
-
     findAll(): Promise<readonly Relation[]>;
-
     findBySourceId(sourceId: EntityId): Promise<readonly Relation[]>;
-
     findByTargetId(targetId: EntityId): Promise<readonly Relation[]>;
-
     findByEntityId(entityId: EntityId): Promise<readonly Relation[]>;
-
     findByType(type: string): Promise<readonly Relation[]>;
 
     findMatching(
@@ -26,10 +21,7 @@ export interface RelationRepository {
     ): Promise<readonly Relation[]>;
 
     save(relation: Relation): Promise<void>;
-
     delete(id: EntityId): Promise<void>;
-
     deleteByEntityId(entityId: EntityId): Promise<void>;
-
     exists(id: EntityId): Promise<boolean>;
 }

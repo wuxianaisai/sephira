@@ -1,3 +1,4 @@
+
 import type { Database, SqlValue } from "sql.js";
 import type {
     EntityId,
@@ -6,12 +7,11 @@ import type {
 } from "@sephira/core";
 
 import {
-    deserializeRelation,
-    serializeRelation
+    deserializeRelation
 } from "../serializers/relation-serializer.js";
 
 export class SqliteRelationRepository implements RelationRepository {
-    constructor(private readonly database: Database) { }
+    constructor(private readonly database: Database) {}
 
     async findById(id: EntityId): Promise<Relation | null> {
         const statement = this.database.prepare(
@@ -71,6 +71,50 @@ export class SqliteRelationRepository implements RelationRepository {
         return this.query(
             "SELECT id, source_id, target_id, type, created_at FROM relations WHERE type = ? ORDER BY created_at ASC",
             [type.trim()]
+        );
+    }
+
+    async findMatching(
+        filters: {
+            sourceId?: EntityId;
+            targetId?: EntityId;
+            entityId?: EntityId;
+            type?: string;
+        }
+    ): Promise<readonly Relation[]> {
+        const conditions: string[] = [];
+        const parameters: SqlValue[] = [];
+
+        if (filters.entityId !== undefined) {
+            conditions.push("(source_id = ? OR target_id = ?)");
+            parameters.push(filters.entityId, filters.entityId);
+        }
+
+        if (filters.sourceId !== undefined) {
+            conditions.push("source_id = ?");
+            parameters.push(filters.sourceId);
+        }
+
+        if (filters.targetId !== undefined) {
+            conditions.push("target_id = ?");
+            parameters.push(filters.targetId);
+        }
+
+        if (filters.type !== undefined) {
+            conditions.push("type = ?");
+            parameters.push(filters.type.trim());
+        }
+
+        const whereClause = conditions.length > 0
+            ? `WHERE ${conditions.join(" AND ")}`
+            : "";
+
+        return this.query(
+            `SELECT id, source_id, target_id, type, created_at
+             FROM relations
+             ${whereClause}
+             ORDER BY created_at ASC`,
+            parameters
         );
     }
 

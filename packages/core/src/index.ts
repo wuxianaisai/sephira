@@ -144,11 +144,6 @@ export { ListProjects } from "./application/use-cases/list-projects.js";
 export { Relation } from "./domain/entities/relation.js";
 export type { RelationProps } from "./domain/entities/relation.js";
 
-export type {
-    RelationRepository,
-    RelationFilters
-} from "./application/ports/relation-repository.js";
-
 export { CreateRelation } from "./application/use-cases/create-relation.js";
 export type { CreateRelationInput } from "./application/use-cases/create-relation.js";
 
@@ -160,3 +155,8 @@ export type { ListRelationsInput } from "./application/use-cases/list-relations.
 
 export { DeleteRelation } from "./application/use-cases/delete-relation.js";
 export type { DeleteRelationInput } from "./application/use-cases/delete-relation.js";
+
+export type {
+    RelationRepository,
+    RelationFilters
+} from "./application/ports/relation-repository.js";
