@@ -8,9 +8,14 @@ export interface DomainEventProps {
 }
 
 export abstract class DomainEvent {
-  protected constructor(
-    private readonly props: DomainEventProps
-  ) {}
+  private readonly props: DomainEventProps;
+
+  protected constructor(props: DomainEventProps) {
+    this.props = {
+      ...props,
+      occurredAt: new Date(props.occurredAt.getTime())
+    };
+  }
 
   get eventId(): string {
     return this.props.eventId;

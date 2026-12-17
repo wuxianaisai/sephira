@@ -28,6 +28,44 @@ describe("relation serializer", () => {
         });
     });
 
+
+    it("rejects non-canonical ISO dates", () => {
+        const data = JSON.parse(serializeRelation(relation));
+
+        data.createdAt = "2026-01-01T10:00:00Z";
+
+        expect(() => deserializeRelation(JSON.stringify(data)))
+            .toThrow("Invalid relation date");
+    });
+
+    it("rejects empty relation IDs", () => {
+        const data = JSON.parse(serializeRelation(relation));
+
+        data.id = "   ";
+
+        expect(() => deserializeRelation(JSON.stringify(data)))
+            .toThrow("Invalid relation data");
+    });
+
+    it("rejects empty source IDs", () => {
+        const data = JSON.parse(serializeRelation(relation));
+
+        data.sourceId = "   ";
+
+        expect(() => deserializeRelation(JSON.stringify(data)))
+            .toThrow("Invalid relation data");
+    });
+
+    it("rejects empty target IDs", () => {
+        const data = JSON.parse(serializeRelation(relation));
+
+        data.targetId = "   ";
+
+        expect(() => deserializeRelation(JSON.stringify(data)))
+            .toThrow("Invalid relation data");
+    });
+
+
     it("deserializes a relation", () => {
         const restored = deserializeRelation(
             serializeRelation(relation)

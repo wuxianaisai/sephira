@@ -170,3 +170,11 @@ export { ProjectUpdatedEvent } from "./domain/events/project-updated.event.js";
 export { TaskDeletedEvent } from "./domain/events/task-deleted.event.js";
 
 export { ProjectDeletedEvent } from "./domain/events/project-deleted.event.js";
+
+export {
+    RelationCreatedEvent
+} from "./domain/events/relation-created.event.js";
+
+export {
+    RelationDeletedEvent
+} from "./domain/events/relation-deleted.event.js";

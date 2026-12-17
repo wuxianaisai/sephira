@@ -37,7 +37,7 @@ describe("Sephira application integration", () => {
 
         manager = new NodeSqliteDatabaseManager(
             join(directory, "sephira.sqlite"),
-            defaultMigrations
+            [...defaultMigrations]
         );
 
         await manager.initialize();
@@ -64,8 +64,13 @@ describe("Sephira application integration", () => {
             expect(useCase.execute).toBeTypeOf("function");
         }
 
-        // Subscribe to all task and project events.
-        const receivedEvents: string[] = [];
+        // Subscribe to all domain events.
+        const receivedEvents: Array<{
+            eventType: string;
+            sourceId?: string;
+            targetId?: string;
+            type?: string;
+        }> = [];
 
         const eventTypes = [
             "task.created",
@@ -73,12 +78,14 @@ describe("Sephira application integration", () => {
             "task.deleted",
             "project.created",
             "project.updated",
-            "project.deleted"
+            "project.deleted",
+            "relation.created",
+            "relation.deleted"
         ];
 
         for (const eventType of eventTypes) {
             eventBus.subscribe(eventType, (event) => {
-                receivedEvents.push(event.eventType);
+                receivedEvents.push(event);
             });
         }
 
@@ -160,14 +167,44 @@ describe("Sephira application integration", () => {
             id: project.id
         });
 
-        // Verify that all six domain events were delivered.
-        expect(receivedEvents).toEqual([
+        // Verify event delivery order.
+        expect(
+            receivedEvents.map((event) => event.eventType)
+        ).toEqual([
             "task.created",
             "task.updated",
             "project.created",
             "project.updated",
+            "relation.created",
+            "relation.deleted",
             "task.deleted",
             "project.deleted"
         ]);
+
+        // Verify relation.created event data.
+        const createdRelationEvent = receivedEvents.find(
+            (event) => event.eventType === "relation.created"
+        );
+
+        expect(createdRelationEvent).toEqual(
+            expect.objectContaining({
+                sourceId: task.id,
+                targetId: project.id,
+                type: "belongs_to"
+            })
+        );
+
+        // Verify relation.deleted event data.
+        const deletedRelationEvent = receivedEvents.find(
+            (event) => event.eventType === "relation.deleted"
+        );
+
+        expect(deletedRelationEvent).toEqual(
+            expect.objectContaining({
+                sourceId: task.id,
+                targetId: project.id,
+                type: "belongs_to"
+            })
+        );
     });
 });

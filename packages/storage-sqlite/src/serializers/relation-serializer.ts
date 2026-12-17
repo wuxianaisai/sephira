@@ -4,6 +4,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null;
 }
 
+function parseJson(json: string): unknown {
+    try {
+        return JSON.parse(json);
+    } catch {
+        throw new Error("Invalid relation JSON");
+    }
+}
+
+function parseDate(value: string): Date {
+    const date = new Date(value);
+
+    if (
+        Number.isNaN(date.getTime()) ||
+        date.toISOString() !== value
+    ) {
+        throw new Error("Invalid relation date");
+    }
+
+    return date;
+}
+
 export function serializeRelation(relation: Relation): string {
     return JSON.stringify({
         id: relation.id,
@@ -15,13 +36,7 @@ export function serializeRelation(relation: Relation): string {
 }
 
 export function deserializeRelation(json: string): Relation {
-    let data: unknown;
-
-    try {
-        data = JSON.parse(json);
-    } catch {
-        throw new Error("Invalid relation JSON");
-    }
+    const data = parseJson(json);
 
     if (
         !isRecord(data) ||
@@ -38,17 +53,11 @@ export function deserializeRelation(json: string): Relation {
         throw new Error("Invalid relation data");
     }
 
-    const createdAt = new Date(data.createdAt);
-
-    if (Number.isNaN(createdAt.getTime())) {
-        throw new Error("Invalid relation date");
-    }
-
     return new Relation({
         id: toEntityId(data.id),
         sourceId: toEntityId(data.sourceId),
         targetId: toEntityId(data.targetId),
         type: data.type,
-        createdAt
+        createdAt: parseDate(data.createdAt)
     });
 }

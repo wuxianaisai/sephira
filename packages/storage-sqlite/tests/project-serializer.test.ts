@@ -23,6 +23,46 @@ describe("Project serializer", () => {
         expect(data.status).toBe("active");
     });
 
+
+    it("should reject non-canonical ISO dates", () => {
+        const data = JSON.parse(serializeProject(project));
+
+        data.createdAt = "2026-01-01T10:00:00Z";
+
+        expect(() => deserializeProject(JSON.stringify(data)))
+            .toThrow("Invalid project dates");
+    });
+
+    it("should reject an empty project title", () => {
+        const data = JSON.parse(serializeProject(project));
+
+        data.title = "   ";
+
+        expect(() => deserializeProject(JSON.stringify(data)))
+            .toThrow("Project title cannot be empty");
+    });
+
+    it("should reject an empty project ID", () => {
+        const data = JSON.parse(serializeProject(project));
+
+        data.id = "   ";
+
+        expect(() => deserializeProject(JSON.stringify(data)))
+            .toThrow("Entity ID cannot be empty");
+    });
+
+    it("should restore a project without description", () => {
+        const data = JSON.parse(serializeProject(project));
+
+        delete data.description;
+
+        const restored = deserializeProject(JSON.stringify(data));
+
+        expect(restored).toBeInstanceOf(Project);
+        expect(restored.description).toBeUndefined();
+    });
+
+
     it("should deserialize a project", () => {
         const restored = deserializeProject(serializeProject(project));
 

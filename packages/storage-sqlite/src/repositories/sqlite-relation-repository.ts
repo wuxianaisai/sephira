@@ -11,7 +11,7 @@ import {
 } from "../serializers/relation-serializer.js";
 
 export class SqliteRelationRepository implements RelationRepository {
-    constructor(private readonly database: Database) {}
+    constructor(private readonly database: Database) { }
 
     async findById(id: EntityId): Promise<Relation | null> {
         const statement = this.database.prepare(
@@ -121,18 +121,17 @@ export class SqliteRelationRepository implements RelationRepository {
     async save(relation: Relation): Promise<void> {
         this.database.run(
             `INSERT INTO relations (
-                id,
-                source_id,
-                target_id,
-                type,
-                created_at
-            )
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
-                source_id = excluded.source_id,
-                target_id = excluded.target_id,
-                type = excluded.type,
-                created_at = excluded.created_at`,
+            id,
+            source_id,
+            target_id,
+            type,
+            created_at
+        )
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            source_id = excluded.source_id,
+            target_id = excluded.target_id,
+            type = excluded.type`,
             [
                 relation.id,
                 relation.sourceId,

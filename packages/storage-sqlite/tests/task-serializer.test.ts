@@ -27,6 +27,31 @@ describe("Task serializer", () => {
         expect(data.status).toBe("in_progress");
     });
 
+
+    it("rejects malformed JSON", () => {
+        expect(() => deserializeTask("{invalid"))
+            .toThrow("Invalid task JSON");
+    });
+
+    it("rejects non-canonical ISO dates", () => {
+        const data = JSON.parse(serializeTask(task));
+
+        data.createdAt = "2026-12-15T10:00:00Z";
+
+        expect(() => deserializeTask(JSON.stringify(data)))
+            .toThrow("Invalid task dates");
+    });
+
+    it("rejects an empty task title", () => {
+        const data = JSON.parse(serializeTask(task));
+
+        data.title = "   ";
+
+        expect(() => deserializeTask(JSON.stringify(data)))
+            .toThrow("Task title cannot be empty");
+    });
+
+
     it("restores a task from JSON", () => {
         const restored = deserializeTask(serializeTask(task));
 

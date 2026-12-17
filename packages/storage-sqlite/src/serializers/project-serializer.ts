@@ -1,13 +1,41 @@
-import { Project } from "@sephira/core";
+import { Project, toEntityId } from "@sephira/core";
 import type { ProjectStatus } from "@sephira/core";
-import type { EntityId } from "@sephira/core";
 
-const PROJECT_STATUSES: ProjectStatus[] = [
+const PROJECT_STATUSES = [
     "active",
     "on_hold",
     "completed",
     "archived"
-];
+] as const satisfies readonly ProjectStatus[];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
+function isProjectStatus(value: unknown): value is ProjectStatus {
+    return PROJECT_STATUSES.some((status) => status === value);
+}
+
+function parseJson(json: string): unknown {
+    try {
+        return JSON.parse(json);
+    } catch {
+        throw new Error("Invalid project JSON");
+    }
+}
+
+function parseDate(value: string): Date {
+    const date = new Date(value);
+
+    if (
+        Number.isNaN(date.getTime()) ||
+        date.toISOString() !== value
+    ) {
+        throw new Error("Invalid project dates");
+    }
+
+    return date;
+}
 
 export function serializeProject(project: Project): string {
     return JSON.stringify({
@@ -22,59 +50,28 @@ export function serializeProject(project: Project): string {
 }
 
 export function deserializeProject(json: string): Project {
-    let data: unknown;
-
-    try {
-        data = JSON.parse(json);
-    } catch {
-        throw new Error("Invalid project JSON");
-    }
+    const data = parseJson(json);
 
     if (
-        typeof data !== "object" ||
-        data === null ||
-        !("id" in data) ||
-        !("type" in data) ||
-        !("title" in data) ||
-        !("status" in data) ||
-        !("createdAt" in data) ||
-        !("updatedAt" in data)
-    ) {
-        throw new Error("Invalid project data");
-    }
-
-    const project = data as Record<string, unknown>;
-
-    if (
-        typeof project.id !== "string" ||
-        project.type !== "project" ||
-        typeof project.title !== "string" ||
-        (project.description !== undefined &&
-            typeof project.description !== "string") ||
-        typeof project.status !== "string" ||
-        !PROJECT_STATUSES.includes(project.status as ProjectStatus) ||
-        typeof project.createdAt !== "string" ||
-        typeof project.updatedAt !== "string"
+        !isRecord(data) ||
+        typeof data.id !== "string" ||
+        data.type !== "project" ||
+        typeof data.title !== "string" ||
+        (data.description !== undefined &&
+            typeof data.description !== "string") ||
+        !isProjectStatus(data.status) ||
+        typeof data.createdAt !== "string" ||
+        typeof data.updatedAt !== "string"
     ) {
         throw new Error("Invalid project fields");
     }
 
-    const createdAt = new Date(project.createdAt);
-    const updatedAt = new Date(project.updatedAt);
-
-    if (
-        Number.isNaN(createdAt.getTime()) ||
-        Number.isNaN(updatedAt.getTime())
-    ) {
-        throw new Error("Invalid project dates");
-    }
-
     return new Project({
-        id: project.id as EntityId,
-        title: project.title,
-        description: project.description as string | undefined,
-        status: project.status as ProjectStatus,
-        createdAt,
-        updatedAt
+        id: toEntityId(data.id),
+        title: data.title,
+        description: data.description,
+        status: data.status,
+        createdAt: parseDate(data.createdAt),
+        updatedAt: parseDate(data.updatedAt)
     });
 }

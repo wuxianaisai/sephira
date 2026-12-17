@@ -273,6 +273,65 @@ describe("SqliteRelationRepository", () => {
         expect(relations[0]?.type).toBe("blocks");
     });
 
+    it("should preserve an existing relation when update references a missing entity", async () => {
+        const original = createRelation(
+            "relation-update-invalid",
+            entityIds[0]!,
+            entityIds[1]!
+        );
+
+        await repository.save(original);
+
+        const invalidUpdate = createRelation(
+            "relation-update-invalid",
+            entityIds[0]!,
+            toEntityId("missing-entity"),
+            "blocks"
+        );
+
+        await expect(
+            repository.save(invalidUpdate)
+        ).rejects.toThrow();
+
+        const restored = await repository.findById(original.id);
+
+        expect(restored).not.toBeNull();
+        expect(restored?.sourceId).toBe(original.sourceId);
+        expect(restored?.targetId).toBe(original.targetId);
+        expect(restored?.type).toBe(original.type);
+    });
+
+    it("should preserve createdAt when updating an existing relation", async () => {
+        const original = new Relation({
+            id: toEntityId("relation-preserve-date"),
+            sourceId: entityIds[0]!,
+            targetId: entityIds[1]!,
+            type: "depends_on",
+            createdAt: new Date("2026-01-01T10:00:00.000Z")
+        });
+
+        await repository.save(original);
+
+        const updated = new Relation({
+            id: original.id,
+            sourceId: entityIds[0]!,
+            targetId: entityIds[2]!,
+            type: "blocks",
+            createdAt: new Date("2026-01-05T10:00:00.000Z")
+        });
+
+        await repository.save(updated);
+
+        const restored = await repository.findById(original.id);
+
+        expect(restored).not.toBeNull();
+        expect(restored?.targetId).toBe(entityIds[2]);
+        expect(restored?.type).toBe("blocks");
+
+        expect(restored?.createdAt.toISOString()).toBe(
+            "2026-01-01T10:00:00.000Z"
+        );
+    });
 
     it("should update an existing relation", async () => {
         const relation = createRelation(

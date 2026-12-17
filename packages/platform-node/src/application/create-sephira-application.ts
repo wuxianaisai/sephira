@@ -45,8 +45,8 @@ export function createSephiraApplication(
         },
 
         relations: {
-            create: createRelationUseCase(databaseManager),
-            delete: createDeleteRelationUseCase(databaseManager),
+            create: createRelationUseCase(databaseManager, eventBus),
+            delete: createDeleteRelationUseCase(databaseManager, eventBus),
             get: createGetRelationUseCase(databaseManager),
             list: createListRelationsUseCase(databaseManager)
         }
