@@ -4,11 +4,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { SystemClock } from "@sephira/core";
+
 import { defaultMigrations } from "@sephira/storage-sqlite";
 
 import {
     NodeSqliteDatabaseManager,
     InMemoryEventBus,
+    OutboxDispatcher,
     createSephiraApplication
 } from "../src/index.js";
 
@@ -89,16 +92,41 @@ describe("Sephira application integration", () => {
             });
         }
 
+        // Create dispatcher.
+        const dispatcher = new OutboxDispatcher(
+            manager.outboxRepository,
+            eventBus,
+            new SystemClock()
+        );
+
         // Task lifecycle.
         const task = await app.tasks.create.execute({
             title: "Build Sephira",
             description: "Create the application core"
         });
 
+        // Dispatch task.created.
+        const createTaskDispatchResult =
+            await dispatcher.dispatchPending();
+
+        expect(createTaskDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
+        });
+
         await app.tasks.update.execute({
             id: task.id,
             title: "Build Sephira Core",
             status: "in_progress"
+        });
+
+        // Dispatch task.updated.
+        const updateTaskDispatchResult =
+            await dispatcher.dispatchPending();
+
+        expect(updateTaskDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
         });
 
         const foundTask = await app.tasks.get.execute({

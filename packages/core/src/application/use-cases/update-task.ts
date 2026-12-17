@@ -12,10 +12,11 @@ import {
 import { Task } from "../../domain/entities/task.js";
 import type { TaskStatus } from "../../domain/entities/task.js";
 import { TaskUpdatedEvent } from "../../domain/events/task-updated.event.js";
+import { serializeDomainEvent } from "../../domain/events/domain-event-serializer.js";
 
 import type { Repository } from "../ports/repository.js";
 import type { UnitOfWork } from "../ports/unit-of-work.js";
-import type { EventBus } from "../ports/event-bus.js";
+import type { OutboxRepository } from "../ports/outbox-repository.js";
 
 import {
     assertNonEmptyString,
@@ -35,8 +36,8 @@ export class UpdateTask {
         private readonly unitOfWork: UnitOfWork,
         private readonly clock: Clock,
         private readonly idGenerator?: IdGenerator,
-        private readonly eventBus?: EventBus
-    ) { }
+        private readonly outboxRepository?: OutboxRepository
+    ) {}
 
     async execute(input: UpdateTaskInput): Promise<Task> {
         if (input.title !== undefined) {
@@ -64,16 +65,13 @@ export class UpdateTask {
             );
         }
 
-        // Check dependencies before starting the transaction.
-        if (this.eventBus && !this.idGenerator) {
+        if (this.outboxRepository && !this.idGenerator) {
             throw new Error(
-                "IdGenerator is required when EventBus is configured"
+                "IdGenerator is required when OutboxRepository is configured"
             );
         }
 
-        let updatedTask!: Task;
-
-        await this.unitOfWork.execute(async () => {
+        const updatedTask = await this.unitOfWork.execute(async () => {
             const existingTask = await this.taskRepository.findById(
                 input.id
             );
@@ -99,21 +97,23 @@ export class UpdateTask {
 
             await this.taskRepository.save(task);
 
-            updatedTask = task;
+            if (this.outboxRepository) {
+                const event = new TaskUpdatedEvent({
+                    eventId: this.idGenerator!.generate(),
+                    aggregateId: task.id,
+                    occurredAt: task.updatedAt,
+                    title: task.title,
+                    description: task.description,
+                    status: task.status
+                });
+
+                await this.outboxRepository.enqueue(
+                    serializeDomainEvent(event)
+                );
+            }
+
+            return task;
         });
-
-        if (this.eventBus) {
-            const event = new TaskUpdatedEvent({
-                eventId: this.idGenerator!.generate(),
-                aggregateId: updatedTask.id,
-                occurredAt: updatedTask.updatedAt,
-                title: updatedTask.title,
-                description: updatedTask.description,
-                status: updatedTask.status
-            });
-
-            await this.eventBus.publish(event);
-        }
 
         return updatedTask;
     }
