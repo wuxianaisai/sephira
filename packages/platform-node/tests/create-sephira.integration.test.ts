@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -57,7 +57,7 @@ describe("createSephira integration", () => {
         sephira = undefined;
     });
 
-    it("uses the provided EventBus", async () => {
+    it("uses the provided EventBus and dispatches Outbox events", async () => {
         directory = await mkdtemp(
             join(tmpdir(), "sephira-custom-event-bus-")
         );
@@ -75,7 +75,8 @@ describe("createSephira integration", () => {
         sephira = createSephira({
             databasePath: join(directory, "sephira.sqlite"),
             migrations: defaultMigrations,
-            eventBus
+            eventBus,
+            outboxPollingIntervalMs: 10
         });
 
         await sephira.start();
@@ -87,7 +88,16 @@ describe("createSephira integration", () => {
             description: "Verify custom EventBus integration"
         });
 
-        expect(receivedEvents).toHaveLength(1);
+        await vi.waitFor(
+            () => {
+                expect(receivedEvents).toHaveLength(1);
+            },
+            {
+                timeout: 1_000,
+                interval: 10
+            }
+        );
+
         expect(receivedEvents[0]?.aggregateId).toBe(createdTask.id);
         expect(receivedEvents[0]?.eventType).toBe("task.created");
     });

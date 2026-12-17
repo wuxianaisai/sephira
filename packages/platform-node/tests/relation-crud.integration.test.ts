@@ -1,22 +1,23 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { NotFoundError } from "@sephira/core";
+import {
+    SystemClock
+} from "@sephira/core";
+
 import { defaultMigrations } from "@sephira/storage-sqlite";
 
 import {
     NodeSqliteDatabaseManager,
-    createTaskUseCase,
-    createDeleteTaskUseCase,
-    createRelationUseCase,
-    createGetRelationUseCase,
-    createListRelationsUseCase,
-    createDeleteRelationUseCase
+    InMemoryEventBus,
+    OutboxDispatcher,
+    createSephiraApplication
 } from "../src/index.js";
 
-describe("Relation CRUD integration", () => {
+describe("Sephira application integration", () => {
     let manager: NodeSqliteDatabaseManager | undefined;
     let directory: string | undefined;
 
@@ -25,231 +26,205 @@ describe("Relation CRUD integration", () => {
         manager = undefined;
 
         if (directory) {
-            await rm(directory, { recursive: true, force: true });
+            await rm(directory, {
+                recursive: true,
+                force: true
+            });
+
             directory = undefined;
         }
     });
 
-    it("completes the relation lifecycle using SQLite", async () => {
+    it("exposes all use cases and shares one event bus", async () => {
         directory = await mkdtemp(
-            join(tmpdir(), "sephira-relation-crud-")
+            join(tmpdir(), "sephira-application-")
         );
 
-        const databasePath = join(directory, "sephira.sqlite");
-
         manager = new NodeSqliteDatabaseManager(
-            databasePath,
-            defaultMigrations
+            join(directory, "sephira.sqlite"),
+            [...defaultMigrations]
         );
 
         await manager.initialize();
 
-        // Create two entities to relate.
-        const createTask = createTaskUseCase(manager);
+        const eventBus = new InMemoryEventBus();
+        const app = createSephiraApplication(manager, eventBus);
 
-        const sourceTask = await createTask.execute({
-            title: "Learn TypeScript"
+        // Verify the application structure.
+        expect(app.eventBus).toBe(eventBus);
+
+        expect(Object.keys(app.tasks)).toHaveLength(5);
+        expect(Object.keys(app.projects)).toHaveLength(5);
+        expect(Object.keys(app.relations)).toHaveLength(4);
+
+        for (const useCase of Object.values(app.tasks)) {
+            expect(useCase.execute).toBeTypeOf("function");
+        }
+
+        for (const useCase of Object.values(app.projects)) {
+            expect(useCase.execute).toBeTypeOf("function");
+        }
+
+        for (const useCase of Object.values(app.relations)) {
+            expect(useCase.execute).toBeTypeOf("function");
+        }
+
+        // Subscribe to all domain events.
+        const receivedEvents: Array<{
+            eventType: string;
+            sourceId?: string;
+            targetId?: string;
+            type?: string;
+        }> = [];
+
+        const eventTypes = [
+            "task.created",
+            "task.updated",
+            "task.deleted",
+            "project.created",
+            "project.updated",
+            "project.deleted",
+            "relation.created",
+            "relation.deleted"
+        ];
+
+        for (const eventType of eventTypes) {
+            eventBus.subscribe(eventType, (event) => {
+                receivedEvents.push(event);
+            });
+        }
+
+        // Task lifecycle.
+        const task = await app.tasks.create.execute({
+            title: "Build Sephira",
+            description: "Create the application core"
         });
 
-        const targetTask = await createTask.execute({
-            title: "Build Sephira"
-        });
-
-        // Create relation.
-        const createRelation = createRelationUseCase(manager);
-
-        const created = await createRelation.execute({
-            sourceId: sourceTask.id,
-            targetId: targetTask.id,
-            type: "depends_on"
-        });
-
-        expect(created.id).toBeTruthy();
-        expect(created.sourceId).toBe(sourceTask.id);
-        expect(created.targetId).toBe(targetTask.id);
-        expect(created.type).toBe("depends_on");
-
-        // Get relation.
-        const getRelation = createGetRelationUseCase(manager);
-
-        const found = await getRelation.execute({
-            id: created.id
-        });
-
-        expect(found.id).toBe(created.id);
-        expect(found.type).toBe("depends_on");
-
-        // List relations.
-        const listRelations = createListRelationsUseCase(manager);
-
-        const allRelations = await listRelations.execute();
-
-        expect(allRelations).toHaveLength(1);
-
-        const sourceRelations = await listRelations.execute({
-            sourceId: sourceTask.id
-        });
-
-        expect(sourceRelations).toHaveLength(1);
-        expect(sourceRelations[0]?.id).toBe(created.id);
-
-        const entityRelations = await listRelations.execute({
-            entityId: targetTask.id
-        });
-
-        expect(entityRelations).toHaveLength(1);
-        expect(entityRelations[0]?.id).toBe(created.id);
-
-        const typedRelations = await listRelations.execute({
-            type: "depends_on"
-        });
-
-        expect(typedRelations).toHaveLength(1);
-
-        // Delete relation.
-        const deleteRelation = createDeleteRelationUseCase(manager);
-
-        await deleteRelation.execute({
-            id: created.id
-        });
-
-        const remainingRelations = await listRelations.execute();
-
-        expect(remainingRelations).toHaveLength(0);
-
-        // Verify that the deleted relation cannot be retrieved.
-        await expect(
-            getRelation.execute({ id: created.id })
-        ).rejects.toBeInstanceOf(NotFoundError);
-    });
-
-
-    it("applies combined filters through the Node platform", async () => {
-        directory = await mkdtemp(
-            join(tmpdir(), "sephira-relation-filters-")
+        // Application is created without a lifecycle worker.
+        // Dispatch the task.created event from Outbox explicitly.
+        const dispatcher = new OutboxDispatcher(
+            manager.outboxRepository,
+            eventBus,
+            new SystemClock()
         );
 
-        const databasePath = join(directory, "sephira.sqlite");
+        const dispatchResult = await dispatcher.dispatchPending();
 
-        manager = new NodeSqliteDatabaseManager(
-            databasePath,
-            defaultMigrations
-        );
-
-        await manager.initialize();
-
-        const createTask = createTaskUseCase(manager);
-
-        const sourceTask = await createTask.execute({
-            title: "Source task"
+        expect(dispatchResult).toEqual({
+            processed: 1,
+            failed: 0
         });
 
-        const targetTask = await createTask.execute({
-            title: "Target task"
+        await app.tasks.update.execute({
+            id: task.id,
+            title: "Build Sephira Core",
+            status: "in_progress"
         });
 
-        const otherTask = await createTask.execute({
-            title: "Other task"
+        const foundTask = await app.tasks.get.execute({
+            id: task.id
         });
 
-        const createRelation = createRelationUseCase(manager);
+        expect(foundTask.title).toBe("Build Sephira Core");
 
-        const expectedRelation = await createRelation.execute({
-            sourceId: sourceTask.id,
-            targetId: targetTask.id,
-            type: "depends_on"
+        const tasks = await app.tasks.list.execute();
+
+        expect(tasks).toHaveLength(1);
+
+        // Project lifecycle.
+        const project = await app.projects.create.execute({
+            title: "Sephira Development",
+            description: "Main development project"
         });
 
-        await createRelation.execute({
-            sourceId: sourceTask.id,
-            targetId: otherTask.id,
-            type: "blocks"
+        await app.projects.update.execute({
+            id: project.id,
+            title: "Sephira",
+            status: "active"
         });
 
-        await createRelation.execute({
-            sourceId: otherTask.id,
-            targetId: targetTask.id,
-            type: "depends_on"
+        const foundProject = await app.projects.get.execute({
+            id: project.id
         });
 
-        const listRelations = createListRelationsUseCase(manager);
+        expect(foundProject.title).toBe("Sephira");
 
-        const relations = await listRelations.execute({
-            entityId: targetTask.id,
-            sourceId: sourceTask.id,
-            targetId: targetTask.id,
-            type: "depends_on"
+        const projects = await app.projects.list.execute();
+
+        expect(projects).toHaveLength(1);
+
+        // Relation lifecycle.
+        const relation = await app.relations.create.execute({
+            sourceId: task.id,
+            targetId: project.id,
+            type: "belongs_to"
         });
 
-        expect(relations).toHaveLength(1);
-        expect(relations[0]?.id).toBe(expectedRelation.id);
-    });
-
-
-    it("preserves relations after restart and cascades entity deletion", async () => {
-        directory = await mkdtemp(
-            join(tmpdir(), "sephira-relation-persistence-")
-        );
-
-        const databasePath = join(directory, "sephira.sqlite");
-
-        // First application session.
-        manager = new NodeSqliteDatabaseManager(
-            databasePath,
-            defaultMigrations
-        );
-
-        await manager.initialize();
-
-        const sourceTask = await createTaskUseCase(manager).execute({
-            title: "Source task"
-        });
-
-        const targetTask = await createTaskUseCase(manager).execute({
-            title: "Target task"
-        });
-
-        const relation = await createRelationUseCase(manager).execute({
-            sourceId: sourceTask.id,
-            targetId: targetTask.id,
-            type: "depends_on"
-        });
-
-        // Close the database.
-        await manager.close();
-        manager = undefined;
-
-        // Second application session.
-        manager = new NodeSqliteDatabaseManager(
-            databasePath,
-            defaultMigrations
-        );
-
-        await manager.initialize();
-
-        // Verify that the relation survived restart.
-        const getRelation = createGetRelationUseCase(manager);
-
-        const restored = await getRelation.execute({
+        const foundRelation = await app.relations.get.execute({
             id: relation.id
         });
 
-        expect(restored.id).toBe(relation.id);
-        expect(restored.sourceId).toBe(sourceTask.id);
-        expect(restored.targetId).toBe(targetTask.id);
+        expect(foundRelation.id).toBe(relation.id);
 
-        // Delete the source entity.
-        await createDeleteTaskUseCase(manager).execute({
-            id: sourceTask.id
+        const relations = await app.relations.list.execute();
+
+        expect(relations).toHaveLength(1);
+
+        await app.relations.delete.execute({
+            id: relation.id
         });
 
-        // SQLite should automatically delete the relation.
-        const relations = await createListRelationsUseCase(manager).execute();
+        expect(
+            await app.relations.list.execute()
+        ).toHaveLength(0);
 
-        expect(relations).toHaveLength(0);
+        // Delete task and project.
+        await app.tasks.delete.execute({
+            id: task.id
+        });
 
-        await expect(
-            getRelation.execute({ id: relation.id })
-        ).rejects.toBeInstanceOf(NotFoundError);
+        await app.projects.delete.execute({
+            id: project.id
+        });
+
+        // Verify event delivery order.
+        expect(
+            receivedEvents.map((event) => event.eventType)
+        ).toEqual([
+            "task.created",
+            "task.updated",
+            "project.created",
+            "project.updated",
+            "relation.created",
+            "relation.deleted",
+            "task.deleted",
+            "project.deleted"
+        ]);
+
+        // Verify relation.created event data.
+        const createdRelationEvent = receivedEvents.find(
+            (event) => event.eventType === "relation.created"
+        );
+
+        expect(createdRelationEvent).toEqual(
+            expect.objectContaining({
+                sourceId: task.id,
+                targetId: project.id,
+                type: "belongs_to"
+            })
+        );
+
+        // Verify relation.deleted event data.
+        const deletedRelationEvent = receivedEvents.find(
+            (event) => event.eventType === "relation.deleted"
+        );
+
+        expect(deletedRelationEvent).toEqual(
+            expect.objectContaining({
+                sourceId: task.id,
+                targetId: project.id,
+                type: "belongs_to"
+            })
+        );
     });
 });

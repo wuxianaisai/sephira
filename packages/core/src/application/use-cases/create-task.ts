@@ -3,10 +3,11 @@ import type { IdGenerator } from "../../shared/identity.js";
 
 import { Task } from "../../domain/entities/task.js";
 import { TaskCreatedEvent } from "../../domain/events/task-created.event.js";
+import { serializeDomainEvent } from "../../domain/events/domain-event-serializer.js";
 
 import type { Repository } from "../ports/repository.js";
 import type { UnitOfWork } from "../ports/unit-of-work.js";
-import type { EventBus } from "../ports/event-bus.js";
+import type { OutboxRepository } from "../ports/outbox-repository.js";
 
 import {
     assertNonEmptyString,
@@ -24,8 +25,8 @@ export class CreateTask {
         private readonly unitOfWork: UnitOfWork,
         private readonly idGenerator: IdGenerator,
         private readonly clock: Clock,
-        private readonly eventBus?: EventBus
-    ) { }
+        private readonly outboxRepository?: OutboxRepository
+    ) {}
 
     async execute(input: CreateTaskInput): Promise<Task> {
         assertNonEmptyString(input.title, "Task title");
@@ -43,18 +44,20 @@ export class CreateTask {
 
         await this.unitOfWork.execute(async () => {
             await this.taskRepository.save(task);
+
+            if (this.outboxRepository) {
+                const event = new TaskCreatedEvent({
+                    eventId: this.idGenerator.generate(),
+                    aggregateId: task.id,
+                    occurredAt: now,
+                    title: task.title
+                });
+
+                await this.outboxRepository.enqueue(
+                    serializeDomainEvent(event)
+                );
+            }
         });
-
-        if (this.eventBus) {
-            const event = new TaskCreatedEvent({
-                eventId: this.idGenerator.generate(),
-                aggregateId: task.id,
-                occurredAt: now,
-                title: task.title
-            });
-
-            await this.eventBus.publish(event);
-        }
 
         return task;
     }

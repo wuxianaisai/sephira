@@ -1,6 +1,9 @@
+import type { OutboxRepository } from "@sephira/core";
+
 import {
     MigrationRunner,
     SqliteDatabase,
+    SqliteOutboxRepository,
     SqliteUnitOfWork
 } from "@sephira/storage-sqlite";
 
@@ -11,6 +14,7 @@ import { NodeFileStore } from "../file-storage/node-file-store.js";
 export class NodeSqliteDatabaseManager {
     private database: SqliteDatabase | null = null;
     private unitOfWorkInstance: SqliteUnitOfWork | null = null;
+    private outboxRepositoryInstance: OutboxRepository | null = null;
 
     private initializingPromise: Promise<void> | null = null;
     private closingPromise: Promise<void> | null = null;
@@ -69,6 +73,10 @@ export class NodeSqliteDatabaseManager {
                 database.connection,
                 () => this.save()
             );
+
+            this.outboxRepositoryInstance = new SqliteOutboxRepository(
+                database.connection
+            );
         } catch (error) {
             database.close();
             throw error;
@@ -81,6 +89,14 @@ export class NodeSqliteDatabaseManager {
         }
 
         return this.unitOfWorkInstance;
+    }
+
+    get outboxRepository(): OutboxRepository {
+        if (!this.outboxRepositoryInstance) {
+            throw new Error("Database has not been initialized");
+        }
+
+        return this.outboxRepositoryInstance;
     }
 
     get connection() {
@@ -110,6 +126,7 @@ export class NodeSqliteDatabaseManager {
 
         if (!this.database) {
             this.unitOfWorkInstance = null;
+            this.outboxRepositoryInstance = null;
             return;
         }
 
@@ -129,6 +146,7 @@ export class NodeSqliteDatabaseManager {
                 } finally {
                     this.database = null;
                     this.unitOfWorkInstance = null;
+                    this.outboxRepositoryInstance = null;
                     this.closingPromise = null;
                 }
             }

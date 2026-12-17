@@ -12,6 +12,7 @@ export function createSephira(config: SephiraConfig) {
 
     return new SephiraApplicationLifecycle(
         databaseManager,
-        config.eventBus
+        config.eventBus,
+        config.outboxPollingIntervalMs
     );
 }

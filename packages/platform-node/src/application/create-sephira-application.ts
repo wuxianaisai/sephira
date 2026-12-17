@@ -29,7 +29,7 @@ export function createSephiraApplication(
         eventBus,
 
         tasks: {
-            create: createTaskUseCase(databaseManager, eventBus),
+            create: createTaskUseCase(databaseManager),
             update: createUpdateTaskUseCase(databaseManager, eventBus),
             delete: createDeleteTaskUseCase(databaseManager, eventBus),
             get: createGetTaskUseCase(databaseManager),

@@ -5,4 +5,5 @@ export interface SephiraConfig {
     databasePath: string;
     migrations: readonly Migration[];
     eventBus?: EventBus;
+    outboxPollingIntervalMs?: number;
 }

@@ -81,6 +81,122 @@ describe("NodeSqliteDatabaseManager", () => {
     await secondManager.close();
   });
 
+  it("should expose outbox repository only after initialization", async () => {
+    directory = await mkdtemp(
+      join(tmpdir(), "sephira-test-")
+    );
+
+    const manager = new NodeSqliteDatabaseManager(
+      join(directory, "sephira.sqlite"),
+      defaultMigrations
+    );
+
+    expect(() => manager.outboxRepository).toThrow(
+      "Database has not been initialized"
+    );
+
+    await manager.initialize();
+
+    expect(manager.outboxRepository).toBeDefined();
+
+    await manager.close();
+
+    expect(() => manager.outboxRepository).toThrow(
+      "Database has not been initialized"
+    );
+  });
+
+  it("should rollback outbox events together with the transaction", async () => {
+    directory = await mkdtemp(
+      join(tmpdir(), "sephira-test-")
+    );
+
+    const manager = new NodeSqliteDatabaseManager(
+      join(directory, "sephira.sqlite"),
+      defaultMigrations
+    );
+
+    await manager.initialize();
+
+    const event = {
+      eventId: "rollback-event",
+      eventType: "task.created",
+      aggregateId: "task-1",
+      occurredAt: "2026-01-01T10:00:00.000Z",
+      version: 1,
+      payload: {
+        title: "Rollback test"
+      }
+    };
+
+    await expect(
+      manager.unitOfWork.execute(async () => {
+        await manager.outboxRepository.enqueue(event);
+
+        throw new Error("Force rollback");
+      })
+    ).rejects.toThrow("Force rollback");
+
+    const result = manager.connection.exec(
+      "SELECT event_id FROM outbox WHERE event_id = 'rollback-event'"
+    );
+
+    expect(result).toHaveLength(0);
+
+    await manager.close();
+  });
+
+  it("should persist outbox events after closing and reopening", async () => {
+    directory = await mkdtemp(
+      join(tmpdir(), "sephira-test-")
+    );
+
+    const databasePath = join(
+      directory,
+      "sephira.sqlite"
+    );
+
+    const firstManager = new NodeSqliteDatabaseManager(
+      databasePath,
+      defaultMigrations
+    );
+
+    await firstManager.initialize();
+
+    await firstManager.unitOfWork.execute(async () => {
+      await firstManager.outboxRepository.enqueue({
+        eventId: "persistent-event",
+        eventType: "task.created",
+        aggregateId: "task-1",
+        occurredAt: "2026-01-01T10:00:00.000Z",
+        version: 1,
+        payload: {
+          title: "Persistent task"
+        }
+      });
+    });
+
+    await firstManager.close();
+
+    const secondManager = new NodeSqliteDatabaseManager(
+      databasePath,
+      defaultMigrations
+    );
+
+    await secondManager.initialize();
+
+    const events = await secondManager.outboxRepository.findPending(
+      new Date("2026-01-02T00:00:00.000Z"),
+      10
+    );
+
+    expect(events).toHaveLength(1);
+    expect(events[0]?.event.eventId).toBe("persistent-event");
+    expect(events[0]?.event.payload.title).toBe("Persistent task");
+
+    await secondManager.close();
+  });
+
   it("should wait for initialization before closing", async () => {
     directory = await mkdtemp(
       join(tmpdir(), "sephira-test-")

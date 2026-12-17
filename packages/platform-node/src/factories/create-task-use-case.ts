@@ -4,8 +4,6 @@ import {
     UuidV7Generator
 } from "@sephira/core";
 
-import type { EventBus } from "@sephira/core";
-
 import {
     createSqliteTaskRepository
 } from "@sephira/storage-sqlite";
@@ -14,8 +12,7 @@ import { NodeRandomSource } from "../random/node-random-source.js";
 import { NodeSqliteDatabaseManager } from "../database/node-sqlite-database-manager.js";
 
 export function createTaskUseCase(
-    databaseManager: NodeSqliteDatabaseManager,
-    eventBus?: EventBus
+    databaseManager: NodeSqliteDatabaseManager
 ): CreateTask {
     const clock = new SystemClock();
 
@@ -33,6 +30,6 @@ export function createTaskUseCase(
         databaseManager.unitOfWork,
         idGenerator,
         clock,
-        eventBus
+        databaseManager.outboxRepository
     );
 }

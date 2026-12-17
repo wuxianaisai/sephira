@@ -627,7 +627,7 @@ describe("SqliteOutboxRepository", () => {
              SET next_attempt_at = ?
              WHERE event_id = ?`,
             [
-                "invalid-date",
+                "0000-invalid",
                 "event-corrupt-date"
             ]
         );

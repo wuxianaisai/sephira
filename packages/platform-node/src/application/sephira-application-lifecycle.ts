@@ -1,6 +1,13 @@
+import {
+    SystemClock
+} from "@sephira/core";
+
 import type { EventBus } from "@sephira/core";
 
 import { NodeSqliteDatabaseManager } from "../database/node-sqlite-database-manager.js";
+
+import { OutboxDispatcher } from "../events/outbox-dispatcher.js";
+import { OutboxWorker } from "../events/outbox-worker.js";
 
 import { createSephiraApplication } from "./create-sephira-application.js";
 
@@ -8,13 +15,25 @@ export class SephiraApplicationLifecycle {
     private applicationInstance:
         ReturnType<typeof createSephiraApplication> | null = null;
 
+    private outboxWorker: OutboxWorker | null = null;
+
     private startingPromise: Promise<void> | null = null;
     private stoppingPromise: Promise<void> | null = null;
 
     constructor(
         private readonly databaseManager: NodeSqliteDatabaseManager,
-        private readonly eventBus?: EventBus
-    ) { }
+        private readonly eventBus?: EventBus,
+        private readonly outboxPollingIntervalMs = 5_000
+    ) {
+        if (
+            !Number.isFinite(outboxPollingIntervalMs) ||
+            outboxPollingIntervalMs <= 0
+        ) {
+            throw new Error(
+                "Outbox polling interval must be positive"
+            );
+        }
+    }
 
     get application(): ReturnType<typeof createSephiraApplication> {
         if (!this.applicationInstance) {
@@ -49,10 +68,37 @@ export class SephiraApplicationLifecycle {
     private async startApplication(): Promise<void> {
         await this.databaseManager.initialize();
 
-        this.applicationInstance = createSephiraApplication(
-            this.databaseManager,
-            this.eventBus
-        );
+        try {
+            const application = createSephiraApplication(
+                this.databaseManager,
+                this.eventBus
+            );
+
+            const dispatcher = new OutboxDispatcher(
+                this.databaseManager.outboxRepository,
+                application.eventBus,
+                new SystemClock()
+            );
+
+            const worker = new OutboxWorker(
+                dispatcher,
+                {
+                    intervalMs: this.outboxPollingIntervalMs
+                }
+            );
+
+            this.applicationInstance = application;
+            this.outboxWorker = worker;
+
+            worker.start();
+        } catch (error) {
+            this.applicationInstance = null;
+            this.outboxWorker = null;
+
+            await this.databaseManager.close();
+
+            throw error;
+        }
     }
 
     async stop(): Promise<void> {
@@ -79,9 +125,16 @@ export class SephiraApplicationLifecycle {
 
     private async stopApplication(): Promise<void> {
         try {
-            await this.databaseManager.close();
+            if (this.outboxWorker) {
+                await this.outboxWorker.stop();
+            }
         } finally {
-            this.applicationInstance = null;
+            try {
+                await this.databaseManager.close();
+            } finally {
+                this.outboxWorker = null;
+                this.applicationInstance = null;
+            }
         }
     }
 }

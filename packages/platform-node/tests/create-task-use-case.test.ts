@@ -5,16 +5,13 @@ import { join } from "node:path";
 
 import {
     createSqliteTaskRepository,
-    initialSchemaMigration
+    defaultMigrations
 } from "@sephira/storage-sqlite";
 
 import {
     createTaskUseCase,
-    NodeSqliteDatabaseManager,
-    InMemoryEventBus
+    NodeSqliteDatabaseManager
 } from "../src/index.js";
-
-import { TaskCreatedEvent } from "@sephira/core";
 
 describe("createTaskUseCase", () => {
     let directory: string | null = null;
@@ -32,45 +29,44 @@ describe("createTaskUseCase", () => {
         }
     });
 
-    it("publishes TaskCreatedEvent after creating and persisting a task", async () => {
+    it("enqueues TaskCreatedEvent after creating a task", async () => {
         directory = await mkdtemp(join(tmpdir(), "sephira-events-"));
 
         manager = new NodeSqliteDatabaseManager(
             join(directory, "sephira.sqlite"),
-            [initialSchemaMigration]
+            defaultMigrations
         );
 
         await manager.initialize();
 
-        const eventBus = new InMemoryEventBus();
-        const receivedEvents: TaskCreatedEvent[] = [];
-
-        eventBus.subscribe<TaskCreatedEvent>(
-            "task.created",
-            (event) => {
-                receivedEvents.push(event);
-            }
-        );
-
-        const createTask = createTaskUseCase(
-            manager,
-            eventBus
-        );
+        const createTask = createTaskUseCase(manager);
 
         const createdTask = await createTask.execute({
             title: "Build Sephira",
-            description: "Test domain event integration"
+            description: "Test transactional outbox integration"
         });
 
-        expect(receivedEvents).toHaveLength(1);
+        const pendingMessages =
+            await manager.outboxRepository.findPending(
+                new Date(Date.now() + 1000),
+                10
+            );
 
-        const event = receivedEvents[0]!;
+        expect(pendingMessages).toHaveLength(1);
+
+        const message = pendingMessages[0]!;
+        const event = message.event;
 
         expect(event.eventType).toBe("task.created");
         expect(event.aggregateId).toBe(createdTask.id);
-        expect(event.title).toBe("Build Sephira");
         expect(event.eventId).toBeTruthy();
-        expect(event.occurredAt).toBeInstanceOf(Date);
+        expect(event.occurredAt).toBeTruthy();
+        expect(event.payload).toMatchObject({
+            title: "Build Sephira"
+        });
+
+        expect(message.attempts).toBe(0);
+        expect(message.processedAt).toBeNull();
     });
 
     it("creates and automatically persists a task", async () => {
@@ -80,7 +76,7 @@ describe("createTaskUseCase", () => {
 
         manager = new NodeSqliteDatabaseManager(
             databasePath,
-            [initialSchemaMigration]
+            defaultMigrations
         );
 
         await manager.initialize();
@@ -98,7 +94,7 @@ describe("createTaskUseCase", () => {
 
         const secondManager = new NodeSqliteDatabaseManager(
             databasePath,
-            [initialSchemaMigration]
+            defaultMigrations
         );
 
         try {
@@ -118,6 +114,17 @@ describe("createTaskUseCase", () => {
             );
             expect(restoredTask?.description).toBe(
                 "Test Node.js integration"
+            );
+
+            const pendingMessages =
+                await secondManager.outboxRepository.findPending(
+                    new Date(Date.now() + 1000),
+                    10
+                );
+
+            expect(pendingMessages).toHaveLength(1);
+            expect(pendingMessages[0]?.event.aggregateId).toBe(
+                createdTask.id
             );
         } finally {
             await secondManager.close();

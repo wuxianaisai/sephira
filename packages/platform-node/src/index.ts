@@ -20,3 +20,13 @@ export { createSephiraApplication } from "./application/create-sephira-applicati
 export { SephiraApplicationLifecycle } from "./application/sephira-application-lifecycle.js";
 export { createSephira } from "./application/create-sephira.js";
 export type { SephiraConfig } from "./application/sephira-config.js";
+export { OutboxDispatcher } from "./events/outbox-dispatcher.js";
+
+export type {
+    OutboxDispatcherOptions,
+    OutboxDispatchResult
+} from "./events/outbox-dispatcher.js";
+
+export { OutboxWorker } from "./events/outbox-worker.js";
+
+export type { OutboxWorkerOptions } from "./events/outbox-worker.js";
