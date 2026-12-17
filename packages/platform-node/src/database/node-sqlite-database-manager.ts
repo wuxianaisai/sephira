@@ -1,9 +1,8 @@
 import {
     MigrationRunner,
-    SqliteDatabase
+    SqliteDatabase,
+    SqliteUnitOfWork
 } from "@sephira/storage-sqlite";
-
-import { SqliteUnitOfWork } from "@sephira/storage-sqlite";
 
 import type { Migration } from "@sephira/storage-sqlite";
 
@@ -12,6 +11,9 @@ import { NodeFileStore } from "../file-storage/node-file-store.js";
 export class NodeSqliteDatabaseManager {
     private database: SqliteDatabase | null = null;
     private unitOfWorkInstance: SqliteUnitOfWork | null = null;
+
+    private initializingPromise: Promise<void> | null = null;
+    private closingPromise: Promise<void> | null = null;
 
     private readonly fileStore: NodeFileStore;
 
@@ -27,6 +29,24 @@ export class NodeSqliteDatabaseManager {
             throw new Error("Database is already initialized");
         }
 
+        if (this.closingPromise) {
+            throw new Error("Database is shutting down");
+        }
+
+        if (this.initializingPromise) {
+            return this.initializingPromise;
+        }
+
+        this.initializingPromise = this.initializeDatabase();
+
+        try {
+            await this.initializingPromise;
+        } finally {
+            this.initializingPromise = null;
+        }
+    }
+
+    private async initializeDatabase(): Promise<void> {
         const database = new SqliteDatabase();
 
         try {
@@ -79,22 +99,41 @@ export class NodeSqliteDatabaseManager {
         await this.fileStore.save(this.database.export());
     }
 
-
     async close(): Promise<void> {
+        if (this.initializingPromise) {
+            await this.initializingPromise;
+        }
+
+        if (this.closingPromise) {
+            return this.closingPromise;
+        }
+
         if (!this.database) {
             this.unitOfWorkInstance = null;
             return;
         }
 
         const database = this.database;
+        const unitOfWork = this.unitOfWorkInstance;
 
-        try {
-            await this.save();
-        } finally {
-            database.close();
-            this.database = null;
-            this.unitOfWorkInstance = null;
-        }
+        this.closingPromise = (async () => {
+            try {
+                if (unitOfWork) {
+                    await unitOfWork.shutdown();
+                }
+
+                await this.save();
+            } finally {
+                try {
+                    database.close();
+                } finally {
+                    this.database = null;
+                    this.unitOfWorkInstance = null;
+                    this.closingPromise = null;
+                }
+            }
+        })();
+
+        return this.closingPromise;
     }
-
 }

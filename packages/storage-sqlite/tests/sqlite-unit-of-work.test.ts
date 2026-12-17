@@ -1,5 +1,5 @@
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SqliteDatabase } from "../src/database/sqlite-database.js";
 import { MigrationRunner } from "../src/migrations/migration-runner.js";
@@ -132,6 +132,109 @@ describe("SqliteUnitOfWork", () => {
 
     expect(result[0]?.values).toEqual([
       ["successful-task"]
+    ]);
+  });
+
+  it("should throw AggregateError when rollback also fails", async () => {
+    const operationError = new Error("Operation failed");
+    const rollbackError = new Error("Rollback failed");
+
+    const originalRun = database.connection.run.bind(
+      database.connection
+    );
+
+    const runSpy = vi.spyOn(database.connection, "run");
+
+    runSpy.mockImplementation((sql, params) => {
+      if (sql === "ROLLBACK") {
+        throw rollbackError;
+      }
+
+      return originalRun(sql, params);
+    });
+
+    try {
+      let caughtError: unknown;
+
+      try {
+        await unitOfWork.execute(async () => {
+          throw operationError;
+        });
+      } catch (error) {
+        caughtError = error;
+      }
+
+      expect(caughtError).toBeInstanceOf(AggregateError);
+
+      expect(caughtError).toMatchObject({
+        message: "Transaction failed and rollback could not be completed",
+        errors: [operationError, rollbackError]
+      });
+    } finally {
+      runSpy.mockRestore();
+    }
+  });
+
+  it("should execute the next transaction after a failed commit callback", async () => {
+    let shouldFail = true;
+
+    const failingUnitOfWork = new SqliteUnitOfWork(
+      database.connection,
+      async () => {
+        if (shouldFail) {
+          shouldFail = false;
+          throw new Error("Persistence failed");
+        }
+      }
+    );
+
+    await expect(
+      failingUnitOfWork.execute(async () => {
+        database.connection.run(
+          `INSERT INTO entities
+                    (id, type, data, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?)`,
+          [
+            "first-task",
+            "task",
+            '{"title":"First task"}',
+            "2026-12-17T10:00:00.000Z",
+            "2026-12-17T10:00:00.000Z"
+          ]
+        );
+      })
+    ).rejects.toThrow("Persistence failed");
+
+    const firstResult = database.connection.exec(
+      "SELECT id FROM entities"
+    );
+
+    expect(firstResult[0]?.values).toEqual([
+      ["first-task"]
+    ]);
+
+    await failingUnitOfWork.execute(async () => {
+      database.connection.run(
+        `INSERT INTO entities
+                (id, type, data, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?)`,
+        [
+          "second-task",
+          "task",
+          '{"title":"Second task"}',
+          "2026-12-17T10:01:00.000Z",
+          "2026-12-17T10:01:00.000Z"
+        ]
+      );
+    });
+
+    const finalResult = database.connection.exec(
+      "SELECT id FROM entities ORDER BY id"
+    );
+
+    expect(finalResult[0]?.values).toEqual([
+      ["first-task"],
+      ["second-task"]
     ]);
   });
 

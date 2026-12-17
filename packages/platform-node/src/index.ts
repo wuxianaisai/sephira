@@ -17,3 +17,6 @@ export { createListRelationsUseCase } from "./factories/list-relations-use-case.
 export { createDeleteRelationUseCase } from "./factories/delete-relation-use-case.js";
 export { InMemoryEventBus } from "./events/in-memory-event-bus.js";
 export { createSephiraApplication } from "./application/create-sephira-application.js";
+export { SephiraApplicationLifecycle } from "./application/sephira-application-lifecycle.js";
+export { createSephira } from "./application/create-sephira.js";
+export type { SephiraConfig } from "./application/sephira-config.js";

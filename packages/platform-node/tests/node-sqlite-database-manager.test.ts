@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   mkdtemp,
-  rm
+  mkdir,
+  rm,
+  unlink
 } from "node:fs/promises";
 
 import { tmpdir } from "node:os";
@@ -26,6 +28,242 @@ describe("NodeSqliteDatabaseManager", () => {
     }
   });
 
+  it("should persist committed transactions after closing and reopening", async () => {
+    directory = await mkdtemp(
+      join(tmpdir(), "sephira-test-")
+    );
+
+    const databasePath = join(
+      directory,
+      "sephira.sqlite"
+    );
+
+    const firstManager = new NodeSqliteDatabaseManager(
+      databasePath,
+      defaultMigrations
+    );
+
+    await firstManager.initialize();
+
+    const unitOfWork = firstManager.unitOfWork;
+    const connection = firstManager.connection;
+
+    await unitOfWork.execute(async () => {
+      connection.run(`
+            CREATE TABLE persistence_test (
+                value TEXT NOT NULL
+            )
+        `);
+
+      connection.run(
+        "INSERT INTO persistence_test (value) VALUES (?)",
+        ["Sephira"]
+      );
+    });
+
+    await firstManager.close();
+
+    const secondManager = new NodeSqliteDatabaseManager(
+      databasePath,
+      defaultMigrations
+    );
+
+    await secondManager.initialize();
+
+    const result = secondManager.connection.exec(
+      "SELECT value FROM persistence_test"
+    );
+
+    expect(result[0]?.values).toEqual([
+      ["Sephira"]
+    ]);
+
+    await secondManager.close();
+  });
+
+  it("should wait for initialization before closing", async () => {
+    directory = await mkdtemp(
+      join(tmpdir(), "sephira-test-")
+    );
+
+    const manager = new NodeSqliteDatabaseManager(
+      join(directory, "sephira.sqlite"),
+      defaultMigrations
+    );
+
+    const initialization = manager.initialize();
+    const closing = manager.close();
+
+    await Promise.all([
+      initialization,
+      closing
+    ]);
+
+    expect(() => manager.connection).toThrow(
+      "Database has not been initialized"
+    );
+
+    expect(() => manager.unitOfWork).toThrow(
+      "Database has not been initialized"
+    );
+  });
+
+  it("should handle concurrent initialize calls", async () => {
+    directory = await mkdtemp(
+      join(tmpdir(), "sephira-test-")
+    );
+
+    const manager = new NodeSqliteDatabaseManager(
+      join(directory, "sephira.sqlite"),
+      defaultMigrations
+    );
+
+    const firstInitialize = manager.initialize();
+    const secondInitialize = manager.initialize();
+
+    await Promise.all([
+      firstInitialize,
+      secondInitialize
+    ]);
+
+    expect(manager.connection).toBeDefined();
+    expect(manager.unitOfWork).toBeDefined();
+
+    await manager.close();
+  });
+
+  it("should close the database even when saving fails", async () => {
+    directory = await mkdtemp(
+      join(tmpdir(), "sephira-test-")
+    );
+
+    const databasePath = join(
+      directory,
+      "sephira.sqlite"
+    );
+
+    const manager = new NodeSqliteDatabaseManager(
+      databasePath,
+      defaultMigrations
+    );
+
+    await manager.initialize();
+
+    await unlink(databasePath);
+    await mkdir(databasePath);
+
+    await expect(
+      manager.close()
+    ).rejects.toThrow();
+
+    expect(() => manager.connection).toThrow(
+      "Database has not been initialized"
+    );
+
+    expect(() => manager.unitOfWork).toThrow(
+      "Database has not been initialized"
+    );
+
+    await expect(
+      manager.close()
+    ).resolves.toBeUndefined();
+  });
+
+  it("waits for active transactions before closing", async () => {
+    directory = await mkdtemp(
+      join(tmpdir(), "sephira-test-")
+    );
+
+    const databasePath = join(directory, "sephira.sqlite");
+
+    const manager = new NodeSqliteDatabaseManager(
+      databasePath,
+      defaultMigrations
+    );
+
+    await manager.initialize();
+
+    let releaseOperation!: () => void;
+    let notifyStarted!: () => void;
+
+    const operationStarted = new Promise<void>((resolve) => {
+      notifyStarted = resolve;
+    });
+
+    const operationGate = new Promise<void>((resolve) => {
+      releaseOperation = resolve;
+    });
+
+    const transaction = manager.unitOfWork.execute(async () => {
+      notifyStarted();
+
+      await operationGate;
+
+      manager.connection.run(
+        `INSERT INTO entities (
+                id,
+                type,
+                data,
+                created_at,
+                updated_at
+            )
+            VALUES (?, ?, ?, ?, ?)`,
+        [
+          "shutdown-task",
+          "task",
+          '{"title":"Shutdown task"}',
+          "2026-12-16T10:00:00.000Z",
+          "2026-12-16T10:00:00.000Z"
+        ]
+      );
+    });
+
+    await operationStarted;
+
+    let closeCompleted = false;
+
+    const closing = manager.close().then(() => {
+      closeCompleted = true;
+    });
+
+    await Promise.resolve();
+
+    expect(closeCompleted).toBe(false);
+
+    await expect(
+      manager.unitOfWork.execute(async () => {
+        throw new Error("This transaction must not execute");
+      })
+    ).rejects.toThrow("Unit of work is shutting down");
+
+    releaseOperation();
+
+    await transaction;
+    await closing;
+
+    expect(closeCompleted).toBe(true);
+
+    expect(() => manager.connection).toThrow(
+      "Database has not been initialized"
+    );
+
+    const reopenedManager = new NodeSqliteDatabaseManager(
+      databasePath,
+      defaultMigrations
+    );
+
+    await reopenedManager.initialize();
+
+    const result = reopenedManager.connection.exec(
+      "SELECT id FROM entities WHERE id = 'shutdown-task'"
+    );
+
+    expect(result[0]?.values).toEqual([
+      ["shutdown-task"]
+    ]);
+
+    await reopenedManager.close();
+  });
 
   it("clears the database and unit of work after closing", async () => {
     directory = await mkdtemp(
@@ -52,58 +290,33 @@ describe("NodeSqliteDatabaseManager", () => {
       "Database has not been initialized"
     );
   });
+  it("should handle concurrent close calls", async () => {
+    directory = await mkdtemp(
+      join(tmpdir(), "sephira-test-")
+    );
 
-
-  it("creates a database and persists data after reopening", async () => {
-    directory = await mkdtemp(join(tmpdir(), "sephira-test-"));
-
-    const databasePath = join(directory, "sephira.sqlite");
-
-    const firstManager = new NodeSqliteDatabaseManager(
-      databasePath,
+    const manager = new NodeSqliteDatabaseManager(
+      join(directory, "sephira.sqlite"),
       defaultMigrations
     );
 
-    await firstManager.initialize();
+    await manager.initialize();
 
-    firstManager.connection.run(
-      `
-        INSERT INTO entities (
-          id,
-          type,
-          data,
-          created_at,
-          updated_at
-        )
-        VALUES (?, ?, ?, ?, ?)
-      `,
-      [
-        "test-entity-1",
-        "task",
-        '{"title":"Test task"}',
-        "2026-01-01T10:00:00.000Z",
-        "2026-01-01T10:00:00.000Z"
-      ]
+    const firstClose = manager.close();
+    const secondClose = manager.close();
+
+    await Promise.all([
+      firstClose,
+      secondClose
+    ]);
+
+    expect(() => manager.connection).toThrow(
+      "Database has not been initialized"
     );
 
-    await firstManager.close();
-
-    const secondManager = new NodeSqliteDatabaseManager(
-      databasePath,
-      defaultMigrations
+    expect(() => manager.unitOfWork).toThrow(
+      "Database has not been initialized"
     );
-
-    await secondManager.initialize();
-
-    const result = secondManager.connection.exec(
-      "SELECT data FROM entities WHERE id = 'test-entity-1'"
-    );
-
-    expect(result[0]?.values[0]?.[0]).toBe(
-      '{"title":"Test task"}'
-    );
-
-    await secondManager.close();
   });
 
   it("does not apply the same migration twice", async () => {

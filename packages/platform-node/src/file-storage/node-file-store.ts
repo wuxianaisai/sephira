@@ -1,4 +1,3 @@
-
 import {
   mkdir,
   readFile,
@@ -11,7 +10,9 @@ import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 
 export class NodeFileStore {
-  constructor(private readonly filePath: string) {}
+  private saveQueue: Promise<void> = Promise.resolve();
+
+  constructor(private readonly filePath: string) { }
 
   async load(): Promise<Uint8Array | null> {
     try {
@@ -30,15 +31,35 @@ export class NodeFileStore {
   }
 
   async save(data: Uint8Array): Promise<void> {
-    await mkdir(dirname(this.filePath), { recursive: true });
+    const snapshot = new Uint8Array(data);
 
-    const temporaryPath = `${this.filePath}.${randomUUID()}.tmp`;
+    const operation = this.saveQueue.then(
+      () => this.write(snapshot)
+    );
+
+    // Ошибка одной записи не блокирует последующие сохранения.
+    this.saveQueue = operation.catch(() => undefined);
+
+    return operation;
+  }
+
+  private async write(data: Uint8Array): Promise<void> {
+    await mkdir(dirname(this.filePath), {
+      recursive: true
+    });
+
+    const temporaryPath =
+      `${this.filePath}.${randomUUID()}.tmp`;
 
     try {
       await writeFile(temporaryPath, data);
       await rename(temporaryPath, this.filePath);
     } catch (error) {
-      await rm(temporaryPath, { force: true });
+      try {
+        await rm(temporaryPath, { force: true });
+      } catch {
+      }
+
       throw error;
     }
   }

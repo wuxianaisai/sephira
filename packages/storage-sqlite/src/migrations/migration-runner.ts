@@ -5,10 +5,11 @@ export class MigrationRunner {
   constructor(
     private readonly database: Database,
     private readonly migrations: Migration[]
-  ) {}
+  ) { }
 
   run(): void {
     this.validateMigrations();
+    this.validateAppliedMigrations();
 
     this.database.run(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -20,6 +21,66 @@ export class MigrationRunner {
 
     for (const migration of this.migrations) {
       this.applyMigration(migration);
+    }
+  }
+
+  private validateAppliedMigrations(): void {
+    const tableExists = this.database.exec(`
+    SELECT name
+    FROM sqlite_master
+    WHERE type = 'table'
+      AND name = 'schema_migrations';
+  `);
+
+    if (tableExists.length === 0) {
+      return;
+    }
+
+    const columns = this.database.exec(`
+    PRAGMA table_info(schema_migrations);
+  `);
+
+    const columnNames = new Set(
+      (columns[0]?.values ?? []).map((row) => String(row[1]))
+    );
+
+    for (const requiredColumn of ["id", "name"]) {
+      if (!columnNames.has(requiredColumn)) {
+        throw new Error(
+          `Invalid schema_migrations table: missing column ${requiredColumn}`
+        );
+      }
+    }
+
+    const result = this.database.exec(`
+    SELECT id, name
+    FROM schema_migrations;
+  `);
+
+    const knownMigrations = new Map(
+      this.migrations.map((migration) => [
+        migration.id,
+        migration.name
+      ])
+    );
+
+    for (const row of result[0]?.values ?? []) {
+      const appliedId = String(row[0]);
+      const appliedName = String(row[1]);
+
+      const knownName = knownMigrations.get(appliedId);
+
+      if (knownName === undefined) {
+        throw new Error(
+          `Unknown applied migration: ${appliedId}`
+        );
+      }
+
+      if (knownName !== appliedName) {
+        throw new Error(
+          `Migration name mismatch for ${appliedId}`
+        );
+      }
     }
   }
 
@@ -53,7 +114,15 @@ export class MigrationRunner {
 
       this.database.run("COMMIT");
     } catch (error) {
-      this.database.run("ROLLBACK");
+      try {
+        this.database.run("ROLLBACK");
+      } catch (rollbackError) {
+        throw new AggregateError(
+          [error, rollbackError],
+          "Migration failed and rollback could not be completed"
+        );
+      }
+
       throw error;
     }
   }
