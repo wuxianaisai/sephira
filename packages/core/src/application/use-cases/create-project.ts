@@ -3,10 +3,11 @@ import type { IdGenerator } from "../../shared/identity.js";
 
 import { Project } from "../../domain/entities/project.js";
 import { ProjectCreatedEvent } from "../../domain/events/project-created.event.js";
+import { serializeDomainEvent } from "../../domain/events/domain-event-serializer.js";
 
 import type { Repository } from "../ports/repository.js";
 import type { UnitOfWork } from "../ports/unit-of-work.js";
-import type { EventBus } from "../ports/event-bus.js";
+import type { OutboxRepository } from "../ports/outbox-repository.js";
 
 import {
     assertNonEmptyString,
@@ -24,8 +25,8 @@ export class CreateProject {
         private readonly unitOfWork: UnitOfWork,
         private readonly idGenerator: IdGenerator,
         private readonly clock: Clock,
-        private readonly eventBus?: EventBus
-    ) { }
+        private readonly outboxRepository?: OutboxRepository
+    ) {}
 
     async execute(input: CreateProjectInput): Promise<Project> {
         assertNonEmptyString(input.title, "Project title");
@@ -43,18 +44,20 @@ export class CreateProject {
 
         await this.unitOfWork.execute(async () => {
             await this.projectRepository.save(project);
+
+            if (this.outboxRepository) {
+                const event = new ProjectCreatedEvent({
+                    eventId: this.idGenerator.generate(),
+                    aggregateId: project.id,
+                    occurredAt: now,
+                    title: project.title
+                });
+
+                await this.outboxRepository.enqueue(
+                    serializeDomainEvent(event)
+                );
+            }
         });
-
-        if (this.eventBus) {
-            const event = new ProjectCreatedEvent({
-                eventId: this.idGenerator.generate(),
-                aggregateId: project.id,
-                occurredAt: now,
-                title: project.title
-            });
-
-            await this.eventBus.publish(event);
-        }
 
         return project;
     }

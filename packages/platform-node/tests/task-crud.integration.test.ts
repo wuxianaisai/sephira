@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import {
     NodeSqliteDatabaseManager,
     InMemoryEventBus,
+    OutboxDispatcher,
     createTaskUseCase,
     createUpdateTaskUseCase,
     createDeleteTaskUseCase,
@@ -15,7 +16,8 @@ import {
 } from "@sephira/storage-sqlite";
 
 import {
-    TaskDeletedEvent
+    TaskDeletedEvent,
+    SystemClock
 } from "@sephira/core";
 
 import type { EntityId } from "@sephira/core";
@@ -135,12 +137,31 @@ describe("Task CRUD integration", () => {
             description: "Test deletion event"
         });
 
+        // Deliver TaskCreatedEvent from the Outbox.
+        const dispatcher = new OutboxDispatcher(
+            manager.outboxRepository,
+            eventBus,
+            new SystemClock()
+        );
+
+        const createDispatchResult = await dispatcher.dispatchPending();
+
+        expect(createDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
+        });
+
         // Delete
-        await createDeleteTaskUseCase(
-            manager,
-            eventBus
-        ).execute({
+        await createDeleteTaskUseCase(manager).execute({
             id: created.id
+        });
+
+        // Deliver TaskDeletedEvent from the Outbox.
+        const deleteDispatchResult = await dispatcher.dispatchPending();
+
+        expect(deleteDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
         });
 
         // Verify database

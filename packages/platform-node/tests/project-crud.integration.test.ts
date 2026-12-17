@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+    SystemClock,
     NotFoundError,
     ProjectCreatedEvent,
     ProjectUpdatedEvent,
@@ -16,6 +17,7 @@ import { defaultMigrations } from "@sephira/storage-sqlite";
 import {
     NodeSqliteDatabaseManager,
     InMemoryEventBus,
+    OutboxDispatcher,
     createProjectUseCase,
     createUpdateProjectUseCase,
     createDeleteProjectUseCase,
@@ -132,14 +134,28 @@ describe("Project CRUD integration", () => {
             }
         );
 
-        const createProject = createProjectUseCase(
-            manager,
-            eventBus
-        );
+        const createProject = createProjectUseCase(manager);
 
         const created = await createProject.execute({
             title: "Build Sephira",
             description: "Test project event integration"
+        });
+
+        // Event is stored in the Outbox, not published immediately.
+        expect(receivedEvents).toHaveLength(0);
+
+        // Dispatch pending events to the EventBus.
+        const dispatcher = new OutboxDispatcher(
+            manager.outboxRepository,
+            eventBus,
+            new SystemClock()
+        );
+
+        const dispatchResult = await dispatcher.dispatchPending();
+
+        expect(dispatchResult).toEqual({
+            processed: 1,
+            failed: 0
         });
 
         expect(receivedEvents).toHaveLength(1);
@@ -190,8 +206,7 @@ describe("Project CRUD integration", () => {
         });
 
         const updateProject = createUpdateProjectUseCase(
-            manager,
-            eventBus
+            manager
         );
 
         const updated = await updateProject.execute({

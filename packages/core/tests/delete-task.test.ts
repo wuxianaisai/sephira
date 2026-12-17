@@ -4,18 +4,16 @@ import { DeleteTask } from "../src/application/use-cases/delete-task.js";
 
 import type { Repository } from "../src/application/ports/repository.js";
 import type { UnitOfWork } from "../src/application/ports/unit-of-work.js";
-import type { EventBus } from "../src/application/ports/event-bus.js";
-import type { Clock } from "../src/shared/clock.js";
+import type { OutboxRepository } from "../src/application/ports/outbox-repository.js";
+import type { SerializedDomainEvent } from "../src/domain/events/serialized-domain-event.js";
 
 import { Task } from "../src/domain/entities/task.js";
-import { TaskDeletedEvent } from "../src/domain/events/task-deleted.event.js";
+import type { Clock } from "../src/shared/clock.js";
 
 import {
     toEntityId,
     type IdGenerator
 } from "../src/shared/identity.js";
-
-import type { DomainEvent } from "../src/domain/events/domain-event.js";
 
 class InMemoryTaskRepository implements Repository<Task> {
     readonly items = new Map<string, Task>();
@@ -73,13 +71,38 @@ describe("DeleteTask", () => {
 
         repository.items.set(task.id, task);
 
+        const enqueue = vi.fn(
+            async (_event: SerializedDomainEvent): Promise<void> => {}
+        );
+
+        const outboxRepository = {
+            enqueue,
+            findPending: vi.fn(async () => []),
+            markAsProcessed: vi.fn(async () => {}),
+            recordFailure: vi.fn(async () => {})
+        } satisfies OutboxRepository;
+
+        const idGenerator: IdGenerator = {
+            generate: vi.fn(() => toEntityId("event-1"))
+        };
+
         const useCase = new DeleteTask(
             repository,
             unitOfWork,
-            clock
+            clock,
+            idGenerator,
+            outboxRepository
         );
 
-        return { repository, unitOfWork, useCase, task };
+        return {
+            repository,
+            unitOfWork,
+            useCase,
+            task,
+            enqueue,
+            outboxRepository,
+            idGenerator
+        };
     }
 
     it("deletes an existing task", async () => {
@@ -99,147 +122,53 @@ describe("DeleteTask", () => {
         expect(unitOfWork.executeCount).toBe(1);
     });
 
-    it("throws when the task does not exist", async () => {
-        const { useCase, repository } = setup();
-
-        await expect(
-            useCase.execute({
-                id: toEntityId("missing-task")
-            })
-        ).rejects.toThrow("Task not found");
-
-        expect(repository.items.size).toBe(1);
-    });
-
-    it("does not delete a task when repository deletion fails", async () => {
-        const { repository, useCase, task } = setup();
-
-        vi.spyOn(repository, "delete").mockRejectedValue(
-            new Error("Database error")
-        );
-
-        await expect(
-            useCase.execute({ id: task.id })
-        ).rejects.toThrow("Database error");
-
-        expect(await repository.findById(task.id)).toBe(task);
-    });
-
-    it("publishes TaskDeletedEvent after successful deletion", async () => {
-        const repository = new InMemoryTaskRepository();
-        const unitOfWork = new TestUnitOfWork();
-        const clock = createClock();
-
-        const task = new Task({
-            id: toEntityId("task-2"),
-            title: "Task to delete",
-            createdAt: new Date("2026-12-15T10:00:00.000Z"),
-            updatedAt: new Date("2026-12-15T10:00:00.000Z")
-        });
-
-        repository.items.set(task.id, task);
-
-        const publishedEvents: DomainEvent[] = [];
-
-        const eventBus: EventBus = {
-            publish: vi.fn(async (event: DomainEvent) => {
-                publishedEvents.push(event);
-            }),
-            subscribe: vi.fn(() => () => { })
-        };
-
-        const idGenerator: IdGenerator = {
-            generate: vi.fn(() => toEntityId("event-1"))
-        };
-
-        const useCase = new DeleteTask(
+    it("enqueues TaskDeletedEvent after successful deletion", async () => {
+        const {
             repository,
-            unitOfWork,
-            clock,
-            idGenerator,
-            eventBus
-        );
+            useCase,
+            task,
+            enqueue
+        } = setup();
 
         await useCase.execute({ id: task.id });
 
         expect(await repository.findById(task.id)).toBeNull();
-        expect(eventBus.publish).toHaveBeenCalledTimes(1);
+        expect(enqueue).toHaveBeenCalledOnce();
 
-        const event = publishedEvents[0]!;
+        const event = enqueue.mock.calls[0]![0];
 
-        expect(event).toBeInstanceOf(TaskDeletedEvent);
         expect(event.eventType).toBe("task.deleted");
         expect(event.eventId).toBe("event-1");
         expect(event.aggregateId).toBe(task.id);
-        expect(event.occurredAt).toEqual(fixedDate);
+        expect(event.occurredAt).toBe(fixedDate.toISOString());
 
-        expect((event as TaskDeletedEvent).title).toBe("Task to delete");
+        expect(event.payload).toEqual({
+            title: "Task to delete"
+        });
     });
 
-    it("does not publish an event when deletion fails", async () => {
-        const repository = new InMemoryTaskRepository();
-        const unitOfWork = new TestUnitOfWork();
-        const clock = createClock();
-
-        const task = new Task({
-            id: toEntityId("task-3"),
-            title: "Task to delete",
-            createdAt: new Date("2026-12-15T10:00:00.000Z"),
-            updatedAt: new Date("2026-12-15T10:00:00.000Z")
-        });
-
-        repository.items.set(task.id, task);
+    it("does not enqueue an event when deletion fails", async () => {
+        const {
+            repository,
+            useCase,
+            task,
+            enqueue
+        } = setup();
 
         vi.spyOn(repository, "delete").mockRejectedValue(
             new Error("Database error")
-        );
-
-        const eventBus: EventBus = {
-            publish: vi.fn(async (_event: DomainEvent) => { }),
-            subscribe: vi.fn(() => () => { })
-        };
-
-        const idGenerator: IdGenerator = {
-            generate: vi.fn(() => toEntityId("event-2"))
-        };
-
-        const useCase = new DeleteTask(
-            repository,
-            unitOfWork,
-            clock,
-            idGenerator,
-            eventBus
         );
 
         await expect(
             useCase.execute({ id: task.id })
         ).rejects.toThrow("Database error");
 
-        expect(eventBus.publish).not.toHaveBeenCalled();
+        expect(enqueue).not.toHaveBeenCalled();
         expect(await repository.findById(task.id)).toBe(task);
     });
 
-    it("does not publish an event when the task does not exist", async () => {
-        const repository = new InMemoryTaskRepository();
-        const unitOfWork = new TestUnitOfWork();
-        const clock = createClock();
-
-        const eventBus: EventBus = {
-            publish: vi.fn(async (_event: DomainEvent) => { }),
-            subscribe: vi.fn(() => () => { })
-        };
-
-        const idGenerator: IdGenerator = {
-            generate: vi.fn(() => toEntityId("event-3"))
-        };
-
-        const useCase = new DeleteTask(
-            repository,
-            unitOfWork,
-            clock,
-            idGenerator,
-            eventBus
-        );
+    it("does not enqueue an event when the task does not exist", async () => {
+        const { useCase, enqueue, repository } = setup();
 
         await expect(
             useCase.execute({
@@ -247,29 +176,30 @@ describe("DeleteTask", () => {
             })
         ).rejects.toThrow("Task not found");
 
-        expect(eventBus.publish).not.toHaveBeenCalled();
+        expect(enqueue).not.toHaveBeenCalled();
+        expect(repository.items.size).toBe(1);
     });
 
-    it("requires an IdGenerator before starting the transaction when EventBus is configured", async () => {
-        const { repository, unitOfWork, task } = setup();
-
-        const eventBus: EventBus = {
-            publish: vi.fn(async (_event: DomainEvent) => { }),
-            subscribe: vi.fn(() => () => { })
-        };
+    it("requires an IdGenerator when OutboxRepository is configured", async () => {
+        const {
+            repository,
+            unitOfWork,
+            task,
+            outboxRepository
+        } = setup();
 
         const useCase = new DeleteTask(
             repository,
             unitOfWork,
             createClock(),
             undefined,
-            eventBus
+            outboxRepository
         );
 
         await expect(
             useCase.execute({ id: task.id })
         ).rejects.toThrow(
-            "IdGenerator is required when EventBus is provided"
+            "IdGenerator is required when OutboxRepository is configured"
         );
 
         expect(unitOfWork.executeCount).toBe(0);

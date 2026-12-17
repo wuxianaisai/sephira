@@ -186,11 +186,20 @@ describe("Sephira application integration", () => {
             await app.relations.list.execute()
         ).toHaveLength(0);
 
-        // Delete task and project.
+        // Delete task and dispatch task.deleted.
         await app.tasks.delete.execute({
             id: task.id
         });
 
+        const deleteTaskDispatchResult =
+            await dispatcher.dispatchPending();
+
+        expect(deleteTaskDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
+        });
+
+        // Delete project.
         await app.projects.delete.execute({
             id: project.id
         });

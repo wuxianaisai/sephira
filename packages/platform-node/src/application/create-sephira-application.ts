@@ -31,14 +31,14 @@ export function createSephiraApplication(
         tasks: {
             create: createTaskUseCase(databaseManager),
             update: createUpdateTaskUseCase(databaseManager),
-            delete: createDeleteTaskUseCase(databaseManager, eventBus),
+            delete: createDeleteTaskUseCase(databaseManager),
             get: createGetTaskUseCase(databaseManager),
             list: createListTasksUseCase(databaseManager)
         },
 
         projects: {
-            create: createProjectUseCase(databaseManager, eventBus),
-            update: createUpdateProjectUseCase(databaseManager, eventBus),
+            create: createProjectUseCase(databaseManager),
+            update: createUpdateProjectUseCase(databaseManager),
             delete: createDeleteProjectUseCase(databaseManager, eventBus),
             get: createGetProjectUseCase(databaseManager),
             list: createListProjectsUseCase(databaseManager)

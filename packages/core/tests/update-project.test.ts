@@ -5,22 +5,39 @@ import {
     FixedClock,
     Project,
     NotFoundError,
-    ValidationError,
-    ProjectUpdatedEvent
+    ValidationError
 } from "../src/index.js";
 
 import type {
     Repository,
     UnitOfWork,
     EntityId,
-    EventBus,
-    DomainEvent,
-    IdGenerator
+    IdGenerator,
+    OutboxRepository,
+    SerializedDomainEvent
 } from "../src/index.js";
 
 describe("UpdateProject", () => {
     const now = new Date("2026-12-16T10:00:00.000Z");
     const projectId = "project-1" as EntityId;
+
+    function createOutboxRepository() {
+        const enqueue = vi.fn(
+            async (_event: SerializedDomainEvent) => {}
+        );
+
+        const outboxRepository: OutboxRepository = {
+            enqueue,
+            findPending: vi.fn(async () => []),
+            markAsProcessed: vi.fn(async () => {}),
+            recordFailure: vi.fn(async () => {})
+        };
+
+        return {
+            outboxRepository,
+            enqueue
+        };
+    }
 
     function createTestEnvironment() {
         const originalProject = new Project({
@@ -51,10 +68,21 @@ describe("UpdateProject", () => {
             execute: vi.fn(async (operation) => operation())
         };
 
+        const idGenerator: IdGenerator = {
+            generate: vi.fn().mockReturnValue("event-1")
+        };
+
+        const {
+            outboxRepository,
+            enqueue
+        } = createOutboxRepository();
+
         const useCase = new UpdateProject(
             repository,
             unitOfWork,
-            new FixedClock(now)
+            new FixedClock(now),
+            idGenerator,
+            outboxRepository
         );
 
         return {
@@ -62,7 +90,10 @@ describe("UpdateProject", () => {
             repository,
             unitOfWork,
             projects,
-            originalProject
+            originalProject,
+            idGenerator,
+            outboxRepository,
+            enqueue
         };
     }
 
@@ -182,32 +213,12 @@ describe("UpdateProject", () => {
         expect(unitOfWork.execute).toHaveBeenCalledOnce();
     });
 
-    it("publishes ProjectUpdatedEvent after successful update", async () => {
+    it("enqueues ProjectUpdatedEvent after saving the project", async () => {
         const {
-            repository,
-            unitOfWork
+            useCase,
+            enqueue,
+            idGenerator
         } = createTestEnvironment();
-
-        const publishedEvents: DomainEvent[] = [];
-
-        const eventBus: EventBus = {
-            publish: vi.fn(async (event: DomainEvent) => {
-                publishedEvents.push(event);
-            }),
-            subscribe: () => () => {}
-        };
-
-        const idGenerator: IdGenerator = {
-            generate: vi.fn().mockReturnValue("event-1")
-        };
-
-        const useCase = new UpdateProject(
-            repository,
-            unitOfWork,
-            new FixedClock(now),
-            idGenerator,
-            eventBus
-        );
 
         const updated = await useCase.execute({
             id: projectId,
@@ -216,54 +227,34 @@ describe("UpdateProject", () => {
             status: "completed"
         });
 
-        expect(publishedEvents).toHaveLength(1);
+        expect(enqueue).toHaveBeenCalledOnce();
 
-        const event = publishedEvents[0]!;
+        const event = enqueue.mock.calls[0]![0];
 
-        expect(event).toBeInstanceOf(ProjectUpdatedEvent);
         expect(event.eventType).toBe("project.updated");
         expect(event.eventId).toBe("event-1");
         expect(event.aggregateId).toBe(projectId);
-        expect(event.occurredAt).toEqual(now);
+        expect(event.occurredAt).toBe(now.toISOString());
+        expect(event.version).toBe(1);
+        expect(event.payload).toEqual({
+            title: "Updated project",
+            description: "Updated description",
+            status: "completed"
+        });
 
-        expect((event as ProjectUpdatedEvent).title).toBe(
-            "Updated project"
-        );
-        expect((event as ProjectUpdatedEvent).description).toBe(
-            "Updated description"
-        );
-        expect((event as ProjectUpdatedEvent).status).toBe("completed");
-
+        expect(idGenerator.generate).toHaveBeenCalledOnce();
         expect(updated.title).toBe("Updated project");
     });
 
-    it("does not publish ProjectUpdatedEvent when saving fails", async () => {
+    it("does not enqueue an event when saving fails", async () => {
         const {
+            useCase,
             repository,
-            unitOfWork
+            enqueue
         } = createTestEnvironment();
 
         vi.spyOn(repository, "save").mockRejectedValue(
             new Error("Database error")
-        );
-
-        const publish = vi.fn(async (_event: DomainEvent) => {});
-
-        const eventBus: EventBus = {
-            publish,
-            subscribe: () => () => {}
-        };
-
-        const idGenerator: IdGenerator = {
-            generate: vi.fn().mockReturnValue("event-1")
-        };
-
-        const useCase = new UpdateProject(
-            repository,
-            unitOfWork,
-            new FixedClock(now),
-            idGenerator,
-            eventBus
         );
 
         await expect(
@@ -273,6 +264,26 @@ describe("UpdateProject", () => {
             })
         ).rejects.toThrow("Database error");
 
-        expect(publish).not.toHaveBeenCalled();
+        expect(enqueue).not.toHaveBeenCalled();
+    });
+
+    it("propagates Outbox errors", async () => {
+        const {
+            useCase,
+            enqueue
+        } = createTestEnvironment();
+
+        enqueue.mockRejectedValue(
+            new Error("Outbox error")
+        );
+
+        await expect(
+            useCase.execute({
+                id: projectId,
+                title: "Updated project"
+            })
+        ).rejects.toThrow("Outbox error");
+
+        expect(enqueue).toHaveBeenCalledOnce();
     });
 });

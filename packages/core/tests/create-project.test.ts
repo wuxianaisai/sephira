@@ -11,10 +11,11 @@ import type {
     Repository,
     UnitOfWork,
     IdGenerator,
-    EntityId,
-    EventBus,
-    DomainEvent
+    EntityId
 } from "../src/index.js";
+
+import type { OutboxRepository } from "../src/application/ports/outbox-repository.js";
+import type { SerializedDomainEvent } from "../src/domain/events/serialized-domain-event.js";
 
 describe("CreateProject", () => {
     const now = new Date("2026-12-16T10:00:00.000Z");
@@ -73,6 +74,24 @@ describe("CreateProject", () => {
         };
     }
 
+    function createOutboxRepository() {
+        const enqueue = vi.fn(
+            async (_event: SerializedDomainEvent): Promise<void> => {}
+        );
+
+        const outboxRepository = {
+            enqueue,
+            findPending: vi.fn(async () => []),
+            markAsProcessed: vi.fn(async () => {}),
+            recordFailure: vi.fn(async () => {})
+        } satisfies OutboxRepository;
+
+        return {
+            outboxRepository,
+            enqueue
+        };
+    }
+
     it("creates and saves a project", async () => {
         const { useCase, projects } = createTestEnvironment();
 
@@ -125,23 +144,88 @@ describe("CreateProject", () => {
         ).rejects.toThrow("Database error");
     });
 
-    it("publishes ProjectCreatedEvent after saving the project", async () => {
+    it("enqueues ProjectCreatedEvent after saving the project", async () => {
         const {
-            projects,
             repository,
-            unitOfWork
+            unitOfWork,
+            projects
         } = createTestEnvironment();
 
-        const publishedEvents: DomainEvent[] = [];
+        const { outboxRepository, enqueue } =
+            createOutboxRepository();
 
-        const publish = vi.fn(async (event: DomainEvent) => {
-            publishedEvents.push(event);
+        const idGenerator: IdGenerator = {
+            generate: vi.fn()
+                .mockReturnValueOnce(projectId)
+                .mockReturnValueOnce("event-1" as EntityId)
+        };
+
+        const useCase = new CreateProject(
+            repository,
+            unitOfWork,
+            idGenerator,
+            new FixedClock(now),
+            outboxRepository
+        );
+
+        const project = await useCase.execute({
+            title: "Build Sephira"
         });
 
-        const eventBus: EventBus = {
-            publish,
-            subscribe: () => () => { }
-        };
+        expect(projects).toHaveLength(1);
+        expect(enqueue).toHaveBeenCalledOnce();
+
+        const event = enqueue.mock.calls[0]![0];
+
+        expect(event.eventType).toBe("project.created");
+        expect(event.eventId).toBe("event-1");
+        expect(event.aggregateId).toBe(projectId);
+        expect(event.occurredAt).toBe(now.toISOString());
+        expect(event.payload).toEqual({
+            title: "Build Sephira"
+        });
+
+        expect(unitOfWork.execute).toHaveBeenCalledOnce();
+    });
+
+    it("does not enqueue an event when saving fails", async () => {
+        const { repository, unitOfWork, projects } =
+            createTestEnvironment();
+
+        const { outboxRepository, enqueue } =
+            createOutboxRepository();
+
+        vi.mocked(repository.save).mockRejectedValueOnce(
+            new Error("Database error")
+        );
+
+        const useCase = new CreateProject(
+            repository,
+            unitOfWork,
+            {
+                generate: vi.fn().mockReturnValue(projectId)
+            },
+            new FixedClock(now),
+            outboxRepository
+        );
+
+        await expect(
+            useCase.execute({ title: "Build Sephira" })
+        ).rejects.toThrow("Database error");
+
+        expect(enqueue).not.toHaveBeenCalled();
+        expect(projects).toHaveLength(0);
+    });
+
+    it("propagates Outbox errors", async () => {
+        const { repository, unitOfWork, projects } =
+            createTestEnvironment();
+
+        const { outboxRepository } = createOutboxRepository();
+
+        vi.mocked(outboxRepository.enqueue).mockRejectedValueOnce(
+            new Error("Outbox error")
+        );
 
         const useCase = new CreateProject(
             repository,
@@ -152,54 +236,11 @@ describe("CreateProject", () => {
                     .mockReturnValueOnce("event-1" as EntityId)
             },
             new FixedClock(now),
-            eventBus
-        );
-
-        await useCase.execute({
-            title: "Build Sephira"
-        });
-
-        expect(publishedEvents).toHaveLength(1);
-
-        const event = publishedEvents[0]!;
-
-        expect(event.eventType).toBe("project.created");
-        expect(event.aggregateId).toBe(projectId);
-        expect((event as DomainEvent & { title: string }).title)
-            .toBe("Build Sephira");
-
-        expect(projects).toHaveLength(1);
-        expect(unitOfWork.execute).toHaveBeenCalledOnce();
-    });
-
-    it("does not publish an event when saving fails", async () => {
-        const { repository, unitOfWork } = createTestEnvironment();
-
-        vi.mocked(repository.save).mockRejectedValueOnce(
-            new Error("Database error")
-        );
-
-        const publish = vi.fn(async (_event: DomainEvent) => { });
-
-        const eventBus: EventBus = {
-            publish,
-            subscribe: () => () => { }
-        };
-
-        const useCase = new CreateProject(
-            repository,
-            unitOfWork,
-            {
-                generate: vi.fn().mockReturnValue(projectId)
-            },
-            new FixedClock(now),
-            eventBus
+            outboxRepository
         );
 
         await expect(
             useCase.execute({ title: "Build Sephira" })
-        ).rejects.toThrow("Database error");
-
-        expect(publish).not.toHaveBeenCalled();
+        ).rejects.toThrow("Outbox error");
     });
 });

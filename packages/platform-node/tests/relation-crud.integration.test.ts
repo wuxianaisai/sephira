@@ -94,23 +94,24 @@ describe("Sephira application integration", () => {
             });
         }
 
-        // Task lifecycle.
-        const task = await app.tasks.create.execute({
-            title: "Build Sephira",
-            description: "Create the application core"
-        });
-
         // Application is created without a lifecycle worker.
-        // Dispatch the task.created event from Outbox explicitly.
+        // Dispatch Outbox events explicitly.
         const dispatcher = new OutboxDispatcher(
             manager.outboxRepository,
             eventBus,
             new SystemClock()
         );
 
-        const dispatchResult = await dispatcher.dispatchPending();
+        // Task lifecycle.
+        const task = await app.tasks.create.execute({
+            title: "Build Sephira",
+            description: "Create the application core"
+        });
 
-        expect(dispatchResult).toEqual({
+        const createTaskDispatchResult =
+            await dispatcher.dispatchPending();
+
+        expect(createTaskDispatchResult).toEqual({
             processed: 1,
             failed: 0
         });
@@ -119,6 +120,14 @@ describe("Sephira application integration", () => {
             id: task.id,
             title: "Build Sephira Core",
             status: "in_progress"
+        });
+
+        const updateTaskDispatchResult =
+            await dispatcher.dispatchPending();
+
+        expect(updateTaskDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
         });
 
         const foundTask = await app.tasks.get.execute({
@@ -181,6 +190,14 @@ describe("Sephira application integration", () => {
         // Delete task and project.
         await app.tasks.delete.execute({
             id: task.id
+        });
+
+        const deleteTaskDispatchResult =
+            await dispatcher.dispatchPending();
+
+        expect(deleteTaskDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
         });
 
         await app.projects.delete.execute({

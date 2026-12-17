@@ -4,8 +4,6 @@ import {
     UuidV7Generator
 } from "@sephira/core";
 
-import type { EventBus } from "@sephira/core";
-
 import { NodeRandomSource } from "../random/node-random-source.js";
 
 import {
@@ -17,8 +15,7 @@ import type {
 } from "../database/node-sqlite-database-manager.js";
 
 export function createProjectUseCase(
-    databaseManager: NodeSqliteDatabaseManager,
-    eventBus?: EventBus
+    databaseManager: NodeSqliteDatabaseManager
 ): CreateProject {
     const repository = createSqliteProjectRepository(
         databaseManager.connection
@@ -36,6 +33,6 @@ export function createProjectUseCase(
         databaseManager.unitOfWork,
         idGenerator,
         clock,
-        eventBus
+        databaseManager.outboxRepository
     );
 }

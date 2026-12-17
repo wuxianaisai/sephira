@@ -4,17 +4,15 @@ import {
     UuidV7Generator
 } from "@sephira/core";
 
-import type { EventBus } from "@sephira/core";
-
 import { createSqliteTaskRepository } from "@sephira/storage-sqlite";
 
-import { NodeSqliteDatabaseManager } from "../database/node-sqlite-database-manager.js";
+import type { NodeSqliteDatabaseManager } from "../database/node-sqlite-database-manager.js";
+
 import { NodeRandomSource } from "../random/node-random-source.js";
 
 export function createDeleteTaskUseCase(
-    databaseManager: NodeSqliteDatabaseManager,
-    eventBus?: EventBus
-) {
+    databaseManager: NodeSqliteDatabaseManager
+): DeleteTask {
     const repository = createSqliteTaskRepository(
         databaseManager.connection
     );
@@ -31,6 +29,6 @@ export function createDeleteTaskUseCase(
         databaseManager.unitOfWork,
         clock,
         idGenerator,
-        eventBus
+        databaseManager.outboxRepository
     );
 }
