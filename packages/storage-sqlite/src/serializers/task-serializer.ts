@@ -24,6 +24,27 @@ function isTaskStatus(value: unknown): value is TaskStatus {
     );
 }
 
+function parseJson(json: string): unknown {
+    try {
+        return JSON.parse(json);
+    } catch {
+        throw new Error("Invalid task JSON");
+    }
+}
+
+function parseDate(value: string): Date {
+    const date = new Date(value);
+
+    if (
+        Number.isNaN(date.getTime()) ||
+        date.toISOString() !== value
+    ) {
+        throw new Error("Invalid task dates");
+    }
+
+    return date;
+}
+
 export function serializeTask(task: Task): string {
     const data: SerializedTask = {
         id: task.id,
@@ -39,13 +60,10 @@ export function serializeTask(task: Task): string {
 }
 
 export function deserializeTask(json: string): Task {
-    const data: unknown = JSON.parse(json);
-
-    if (!isRecord(data)) {
-        throw new Error("Invalid task data");
-    }
+    const data = parseJson(json);
 
     if (
+        !isRecord(data) ||
         typeof data.id !== "string" ||
         data.type !== "task" ||
         typeof data.title !== "string" ||
@@ -57,22 +75,12 @@ export function deserializeTask(json: string): Task {
         throw new Error("Invalid task data");
     }
 
-    const createdAt = new Date(data.createdAt);
-    const updatedAt = new Date(data.updatedAt);
-
-    if (
-        Number.isNaN(createdAt.getTime()) ||
-        Number.isNaN(updatedAt.getTime())
-    ) {
-        throw new Error("Invalid task dates");
-    }
-
     return new Task({
         id: toEntityId(data.id),
         title: data.title,
         description: data.description,
         status: data.status,
-        createdAt,
-        updatedAt
+        createdAt: parseDate(data.createdAt),
+        updatedAt: parseDate(data.updatedAt)
     });
 }

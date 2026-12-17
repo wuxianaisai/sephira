@@ -4,7 +4,7 @@ import type { Migration } from "./migration.js";
 export class MigrationRunner {
   constructor(
     private readonly database: Database,
-    private readonly migrations: Migration[]
+    private readonly migrations: readonly Migration[]
   ) { }
 
   run(): void {

@@ -1,7 +1,7 @@
 import type { Database } from "sql.js";
 
 export interface Migration {
-  id: string;
-  name: string;
+  readonly id: string;
+  readonly name: string;
   up(database: Database): void;
 }
