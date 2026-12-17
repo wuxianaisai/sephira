@@ -172,9 +172,24 @@ export { TaskDeletedEvent } from "./domain/events/task-deleted.event.js";
 export { ProjectDeletedEvent } from "./domain/events/project-deleted.event.js";
 
 export {
-    RelationCreatedEvent
+  RelationCreatedEvent
 } from "./domain/events/relation-created.event.js";
 
 export {
-    RelationDeletedEvent
+  RelationDeletedEvent
 } from "./domain/events/relation-deleted.event.js";
+
+export {
+  serializeDomainEvent,
+  deserializeDomainEvent
+} from "./domain/events/domain-event-serializer.js";
+
+export type {
+  SerializedDomainEvent
+} from "./domain/events/serialized-domain-event.js";
+
+export type {
+  OutboxRepository,
+  OutboxMessage,
+  RecordOutboxFailureInput
+} from "./application/ports/outbox-repository.js";

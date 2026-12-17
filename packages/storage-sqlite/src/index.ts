@@ -34,3 +34,8 @@ export {
   serializeRelation,
   deserializeRelation
 } from "./serializers/relation-serializer.js";
+
+export {
+  SqliteOutboxRepository,
+  createSqliteOutboxRepository
+} from "./repositories/sqlite-outbox-repository.js";

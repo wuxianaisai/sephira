@@ -19,7 +19,7 @@ export class NodeSqliteDatabaseManager {
 
     constructor(
         filePath: string,
-        private readonly migrations: Migration[]
+        private readonly migrations: readonly Migration[]
     ) {
         this.fileStore = new NodeFileStore(filePath);
     }

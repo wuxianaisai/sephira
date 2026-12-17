@@ -3,6 +3,6 @@ import type { EventBus } from "@sephira/core";
 
 export interface SephiraConfig {
     databasePath: string;
-    migrations: Migration[];
+    migrations: readonly Migration[];
     eventBus?: EventBus;
 }

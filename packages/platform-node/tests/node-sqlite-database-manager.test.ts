@@ -335,7 +335,9 @@ describe("NodeSqliteDatabaseManager", () => {
       "SELECT COUNT(*) FROM schema_migrations"
     );
 
-    expect(result[0]?.values[0]?.[0]).toBe(2);
+    expect(result[0]?.values[0]?.[0]).toBe(
+      defaultMigrations.length
+    );
 
     await manager.close();
 
@@ -350,7 +352,9 @@ describe("NodeSqliteDatabaseManager", () => {
       "SELECT COUNT(*) FROM schema_migrations"
     );
 
-    expect(reopenedResult[0]?.values[0]?.[0]).toBe(2);
+    expect(reopenedResult[0]?.values[0]?.[0]).toBe(
+      defaultMigrations.length
+    );
 
     await reopenedManager.close();
   });
