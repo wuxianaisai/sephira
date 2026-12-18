@@ -7,6 +7,15 @@ import {
 
 import { join } from 'node:path'
 
+import {
+    toEntityId,
+} from '@sephira/core'
+
+import type {
+    EntityId,
+    TaskStatus,
+} from '@sephira/core'
+
 import { createSephira } from '@sephira/platform-node'
 import { defaultMigrations } from '@sephira/storage-sqlite'
 
@@ -22,7 +31,7 @@ interface TaskRecord {
     id: string
     title: string
     description: string
-    status: 'todo' | 'in_progress' | 'completed'
+    status: TaskStatus
     createdAt: Date
     updatedAt: Date
 }
@@ -30,6 +39,15 @@ interface TaskRecord {
 interface CreateTaskInput {
     title: string
     description?: string
+}
+
+interface UpdateTaskStatusInput {
+    id: EntityId
+    status: TaskStatus
+}
+
+interface DeleteTaskInput {
+    id: EntityId
 }
 
 function toTaskDto(task: TaskRecord) {
@@ -43,12 +61,29 @@ function toTaskDto(task: TaskRecord) {
     }
 }
 
-function parseCreateTaskInput(value: unknown): CreateTaskInput {
-    if (typeof value !== 'object' || value === null) {
-        throw new Error('Invalid task input')
+function parseObject(value: unknown): Record<string, unknown> {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        throw new Error('Invalid input')
     }
 
-    const input = value as Record<string, unknown>
+    return value as Record<string, unknown>
+}
+
+function parseTaskId(value: unknown): EntityId {
+    const input = parseObject(value)
+
+    if (
+        typeof input.id !== 'string' ||
+        input.id.trim().length === 0
+    ) {
+        throw new Error('Task ID is required')
+    }
+
+    return toEntityId(input.id.trim())
+}
+
+function parseCreateTaskInput(value: unknown): CreateTaskInput {
+    const input = parseObject(value)
 
     if (
         typeof input.title !== 'string' ||
@@ -69,6 +104,33 @@ function parseCreateTaskInput(value: unknown): CreateTaskInput {
         description: typeof input.description === 'string'
             ? input.description.trim()
             : undefined,
+    }
+}
+
+function parseUpdateTaskStatusInput(
+    value: unknown,
+): UpdateTaskStatusInput {
+    const input = parseObject(value)
+
+    const id = parseTaskId(input)
+
+    if (
+        input.status !== 'todo' &&
+        input.status !== 'in_progress' &&
+        input.status !== 'completed'
+    ) {
+        throw new Error('Invalid task status')
+    }
+
+    return {
+        id,
+        status: input.status,
+    }
+}
+
+function parseDeleteTaskInput(value: unknown): DeleteTaskInput {
+    return {
+        id: parseTaskId(value),
     }
 }
 
@@ -93,6 +155,28 @@ function registerIpcHandlers(): void {
             )
 
             return toTaskDto(task)
+        },
+    )
+
+    ipcMain.handle(
+        'tasks:update-status',
+        async (_event, value: unknown) => {
+            const input = parseUpdateTaskStatusInput(value)
+
+            const task = await sephira.application.tasks.update.execute(
+                input,
+            )
+
+            return toTaskDto(task)
+        },
+    )
+
+    ipcMain.handle(
+        'tasks:delete',
+        async (_event, value: unknown) => {
+            const input = parseDeleteTaskInput(value)
+
+            await sephira.application.tasks.delete.execute(input)
         },
     )
 }

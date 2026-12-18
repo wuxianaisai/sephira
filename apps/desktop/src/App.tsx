@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import type { FormEvent } from 'react'
-import type { TaskDTO } from './electron'
+import type { TaskDTO, TaskStatus } from './electron'
 
 import './App.css'
 
@@ -12,6 +12,7 @@ function App() {
   const [appVersion, setAppVersion] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [processingTaskId, setProcessingTaskId] = useState<string | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -73,6 +74,66 @@ function App() {
       )
     } finally {
       setIsSubmitting(false)
+    }
+  }
+
+  async function handleUpdateTaskStatus(
+    taskId: string,
+    status: TaskStatus,
+  ): Promise<void> {
+    if (processingTaskId !== null) {
+      return
+    }
+
+    setProcessingTaskId(taskId)
+    setError('')
+
+    try {
+      const updatedTask = await window.sephira.updateTaskStatus({
+        id: taskId,
+        status,
+      })
+
+      setTasks((currentTasks) =>
+        currentTasks.map((task) =>
+          task.id === updatedTask.id ? updatedTask : task,
+        ),
+      )
+    } catch (caughtError) {
+      setError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : 'Не удалось изменить статус задачи',
+      )
+    } finally {
+      setProcessingTaskId(null)
+    }
+  }
+
+  async function handleDeleteTask(taskId: string): Promise<void> {
+    if (processingTaskId !== null) {
+      return
+    }
+
+    setProcessingTaskId(taskId)
+    setError('')
+
+    try {
+      await window.sephira.deleteTask({
+        id: taskId,
+      })
+
+      setTasks((currentTasks) =>
+        currentTasks.filter((task) => task.id !== taskId),
+      )
+    } catch (caughtError) {
+      setError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : 'Не удалось удалить задачу',
+      )
+    } finally {
+      setProcessingTaskId(null)
     }
   }
 
@@ -300,47 +361,95 @@ function App() {
               </div>
             ) : (
               <div className="task-list">
-                {tasks.map((task) => (
-                  <article
-                    className="task-card"
-                    key={task.id}
-                  >
-                    <div className="task-status-mark">
-                      {task.status === 'completed'
-                        ? '✓'
-                        : '○'}
-                    </div>
+                {tasks.map((task) => {
+                  const isProcessing = processingTaskId === task.id
+                  const isAnyTaskProcessing = processingTaskId !== null
 
-                    <div className="task-content">
-                      <strong>{task.title}</strong>
+                  const nextStatus: TaskStatus =
+                    task.status === 'todo'
+                      ? 'in_progress'
+                      : task.status === 'in_progress'
+                        ? 'completed'
+                        : 'todo'
 
-                      {task.description && (
-                        <p>{task.description}</p>
-                      )}
+                  const actionLabel =
+                    task.status === 'todo'
+                      ? 'Начать'
+                      : task.status === 'in_progress'
+                        ? 'Завершить'
+                        : 'Вернуть'
 
-                      <span className="task-created">
-                        Создана: {new Intl.DateTimeFormat(
-                          'ru-RU',
-                          {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          },
-                        ).format(new Date(task.createdAt))}
-                      </span>
-                    </div>
-
-                    <span
-                      className={`task-status status-${task.status}`}
+                  return (
+                    <article
+                      className="task-card"
+                      key={task.id}
                     >
-                      {task.status === 'completed'
-                        ? 'Завершена'
-                        : task.status === 'in_progress'
-                          ? 'В процессе'
-                          : 'К выполнению'}
-                    </span>
-                  </article>
-                ))}
+                      <div className="task-status-mark">
+                        {task.status === 'completed'
+                          ? '✓'
+                          : task.status === 'in_progress'
+                            ? '◷'
+                            : '○'}
+                      </div>
+
+                      <div className="task-content">
+                        <strong>{task.title}</strong>
+
+                        {task.description && (
+                          <p>{task.description}</p>
+                        )}
+
+                        <span className="task-created">
+                          Создана: {new Intl.DateTimeFormat(
+                            'ru-RU',
+                            {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            },
+                          ).format(new Date(task.createdAt))}
+                        </span>
+                      </div>
+
+                      <span
+                        className={`task-status status-${task.status}`}
+                      >
+                        {task.status === 'completed'
+                          ? 'Завершена'
+                          : task.status === 'in_progress'
+                            ? 'В процессе'
+                            : 'К выполнению'}
+                      </span>
+
+                      <div className="task-actions">
+                        <button
+                          className="task-action-button"
+                          type="button"
+                          disabled={isAnyTaskProcessing}
+                          onClick={() => {
+                            void handleUpdateTaskStatus(
+                              task.id,
+                              nextStatus,
+                            )
+                          }}
+                        >
+                          {isProcessing ? '...' : actionLabel}
+                        </button>
+
+                        <button
+                          className="task-delete-button"
+                          type="button"
+                          disabled={isAnyTaskProcessing}
+                          onClick={() => {
+                            void handleDeleteTask(task.id)
+                          }}
+                        >
+                          {isProcessing ? '...' : 'Удалить'}
+                        </button>
+                      </div>
+                    </article>
+                  )
+                })}
               </div>
             )}
           </section>
