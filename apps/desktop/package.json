@@ -3,9 +3,11 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "main": "out/main/index.cjs",
+  "main": "out/main/index.mjs",
   "scripts": {
+    "predev": "npm run build --workspace=@sephira/core && npm run build --workspace=@sephira/storage-sqlite && npm run build --workspace=@sephira/platform-node",
     "dev": "electron-vite dev",
+    "prebuild": "npm run build --workspace=@sephira/core && npm run build --workspace=@sephira/storage-sqlite && npm run build --workspace=@sephira/platform-node",
     "build": "tsc -b && electron-vite build",
     "lint": "eslint .",
     "preview": "electron-vite preview",

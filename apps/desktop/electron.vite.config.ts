@@ -14,8 +14,8 @@ export default defineConfig({
                     index: resolve(rootDir, 'electron/main.ts'),
                 },
                 output: {
-                    format: 'cjs',
-                    entryFileNames: '[name].cjs',
+                    format: 'es',
+                    entryFileNames: '[name].mjs',
                 },
             },
         },

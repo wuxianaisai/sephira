@@ -18,8 +18,84 @@ const sephira = createSephira({
     migrations: defaultMigrations,
 })
 
-let isQuitting = false
-let shutdownPromise: Promise<void> | null = null
+interface TaskRecord {
+    id: string
+    title: string
+    description: string
+    status: 'todo' | 'in_progress' | 'completed'
+    createdAt: Date
+    updatedAt: Date
+}
+
+interface CreateTaskInput {
+    title: string
+    description?: string
+}
+
+function toTaskDto(task: TaskRecord) {
+    return {
+        id: task.id,
+        title: task.title,
+        description: task.description,
+        status: task.status,
+        createdAt: task.createdAt.toISOString(),
+        updatedAt: task.updatedAt.toISOString(),
+    }
+}
+
+function parseCreateTaskInput(value: unknown): CreateTaskInput {
+    if (typeof value !== 'object' || value === null) {
+        throw new Error('Invalid task input')
+    }
+
+    const input = value as Record<string, unknown>
+
+    if (
+        typeof input.title !== 'string' ||
+        input.title.trim().length === 0
+    ) {
+        throw new Error('Task title is required')
+    }
+
+    if (
+        input.description !== undefined &&
+        typeof input.description !== 'string'
+    ) {
+        throw new Error('Task description must be a string')
+    }
+
+    return {
+        title: input.title.trim(),
+        description: typeof input.description === 'string'
+            ? input.description.trim()
+            : undefined,
+    }
+}
+
+function registerIpcHandlers(): void {
+    ipcMain.handle('app:get-version', () => {
+        return app.getVersion()
+    })
+
+    ipcMain.handle('tasks:list', async () => {
+        const tasks = await sephira.application.tasks.list.execute()
+
+        return tasks.map((task) => toTaskDto(task))
+    })
+
+    ipcMain.handle(
+        'tasks:create',
+        async (_event, value: unknown) => {
+            const input = parseCreateTaskInput(value)
+
+            const task = await sephira.application.tasks.create.execute(
+                input,
+            )
+
+            return toTaskDto(task)
+        },
+    )
+}
 
 function createWindow(): void {
     const mainWindow = new BrowserWindow({
@@ -58,9 +134,10 @@ function createWindow(): void {
     }
 }
 
-ipcMain.handle('app:get-version', () => {
-    return app.getVersion()
-})
+registerIpcHandlers()
+
+let isQuitting = false
+let shutdownPromise: Promise<void> | null = null
 
 app.whenReady()
     .then(async () => {
