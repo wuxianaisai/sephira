@@ -1,233 +1,206 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+import { DeleteProject } from "../src/application/use-cases/delete-project.js";
+
+import type { Repository } from "../src/application/ports/repository.js";
+import type { UnitOfWork } from "../src/application/ports/unit-of-work.js";
+import type { OutboxRepository } from "../src/application/ports/outbox-repository.js";
+import type { SerializedDomainEvent } from "../src/domain/events/serialized-domain-event.js";
+
+import { Project } from "../src/domain/entities/project.js";
+import type { Clock } from "../src/shared/clock.js";
 
 import {
-    DeleteProject,
-    FixedClock,
-    Project,
-    NotFoundError,
-    ProjectDeletedEvent
-} from "../src/index.js";
+    toEntityId,
+    type IdGenerator
+} from "../src/shared/identity.js";
 
-import type {
-    Repository,
-    UnitOfWork,
-    EntityId,
-    EventBus,
-    DomainEvent,
-    IdGenerator
-} from "../src/index.js";
+class InMemoryProjectRepository implements Repository<Project> {
+    readonly items = new Map<string, Project>();
+
+    async findById(id: string): Promise<Project | null> {
+        return this.items.get(id) ?? null;
+    }
+
+    async findAll(): Promise<Project[]> {
+        return [...this.items.values()];
+    }
+
+    async save(project: Project): Promise<void> {
+        this.items.set(project.id, project);
+    }
+
+    async delete(id: string): Promise<void> {
+        this.items.delete(id);
+    }
+
+    async exists(id: string): Promise<boolean> {
+        return this.items.has(id);
+    }
+}
+
+class TestUnitOfWork implements UnitOfWork {
+    executeCount = 0;
+
+    async execute<T>(operation: () => Promise<T>): Promise<T> {
+        this.executeCount++;
+        return operation();
+    }
+}
 
 describe("DeleteProject", () => {
-    const projectId = "project-1" as EntityId;
     const fixedDate = new Date("2026-12-16T10:00:00.000Z");
 
-    function createTestEnvironment() {
+    function createClock(): Clock {
+        return {
+            now: () => new Date(fixedDate)
+        };
+    }
+
+    function setup() {
+        const repository = new InMemoryProjectRepository();
+        const unitOfWork = new TestUnitOfWork();
+
         const project = new Project({
-            id: projectId,
-            title: "Test project",
+            id: toEntityId("project-1"),
+            title: "Project to delete",
             createdAt: new Date("2026-12-15T10:00:00.000Z"),
             updatedAt: new Date("2026-12-15T10:00:00.000Z")
         });
 
-        const projects = new Map<EntityId, Project>([
-            [projectId, project]
-        ]);
+        repository.items.set(project.id, project);
 
-        const repository: Repository<Project> = {
-            findById: vi.fn(async (id) => projects.get(id) ?? null),
-            findAll: vi.fn(async () => [...projects.values()]),
-            save: vi.fn(async (item) => {
-                projects.set(item.id, item);
-            }),
-            delete: vi.fn(async (id) => {
-                projects.delete(id);
-            }),
-            exists: vi.fn(async (id) => projects.has(id))
+        const enqueue = vi.fn(
+            async (_event: SerializedDomainEvent): Promise<void> => {}
+        );
+
+        const outboxRepository = {
+            enqueue,
+            findPending: vi.fn(async () => []),
+            markAsProcessed: vi.fn(async () => {}),
+            recordFailure: vi.fn(async () => {})
+        } satisfies OutboxRepository;
+
+        const idGenerator: IdGenerator = {
+            generate: vi.fn(() => toEntityId("event-1"))
         };
-
-        const unitOfWork: UnitOfWork = {
-            execute: vi.fn(async (operation) => operation())
-        };
-
-        const clock = new FixedClock(fixedDate);
 
         const useCase = new DeleteProject(
             repository,
             unitOfWork,
-            clock
+            createClock(),
+            idGenerator,
+            outboxRepository
         );
 
-        return { useCase, repository, unitOfWork, projects, clock };
+        return {
+            repository,
+            unitOfWork,
+            project,
+            useCase,
+            enqueue,
+            outboxRepository
+        };
     }
 
     it("deletes an existing project", async () => {
-        const { useCase, projects } = createTestEnvironment();
+        const { repository, useCase, project } = setup();
 
-        await useCase.execute({ id: projectId });
+        await useCase.execute({ id: project.id });
 
-        expect(projects.has(projectId)).toBe(false);
+        expect(await repository.findById(project.id)).toBeNull();
+        expect(await repository.exists(project.id)).toBe(false);
     });
 
-    it("checks that the project exists before deletion", async () => {
-        const { useCase, repository } = createTestEnvironment();
+    it("executes deletion inside a unit of work", async () => {
+        const { useCase, unitOfWork, project } = setup();
 
-        await useCase.execute({ id: projectId });
+        await useCase.execute({ id: project.id });
 
-        expect(repository.findById).toHaveBeenCalledWith(projectId);
-        expect(repository.delete).toHaveBeenCalledWith(projectId);
+        expect(unitOfWork.executeCount).toBe(1);
     });
 
-    it("throws when the project does not exist", async () => {
-        const { useCase, repository } = createTestEnvironment();
-
-        await expect(
-            useCase.execute({ id: "missing" as EntityId })
-        ).rejects.toBeInstanceOf(NotFoundError);
-
-        expect(repository.delete).not.toHaveBeenCalled();
-    });
-
-    it("executes inside UnitOfWork", async () => {
-        const { useCase, unitOfWork } = createTestEnvironment();
-
-        await useCase.execute({ id: projectId });
-
-        expect(unitOfWork.execute).toHaveBeenCalledOnce();
-    });
-
-    it("propagates repository errors", async () => {
-        const { useCase, repository } = createTestEnvironment();
-
-        vi.mocked(repository.delete).mockRejectedValueOnce(
-            new Error("Database error")
-        );
-
-        await expect(
-            useCase.execute({ id: projectId })
-        ).rejects.toThrow("Database error");
-    });
-
-    it("publishes ProjectDeletedEvent after successful deletion", async () => {
-        const { repository, unitOfWork, projects, clock } =
-            createTestEnvironment();
-
-        const publishedEvents: DomainEvent[] = [];
-
-        const eventBus: EventBus = {
-            publish: vi.fn(async (event: DomainEvent) => {
-                publishedEvents.push(event);
-            }),
-            subscribe: vi.fn(() => () => {})
-        };
-
-        const idGenerator: IdGenerator = {
-            generate: vi.fn(() => "event-1" as EntityId)
-        };
-
-        const useCase = new DeleteProject(
+    it("enqueues ProjectDeletedEvent after successful deletion", async () => {
+        const {
             repository,
-            unitOfWork,
-            clock,
-            idGenerator,
-            eventBus
-        );
+            useCase,
+            project,
+            enqueue
+        } = setup();
 
-        await useCase.execute({ id: projectId });
+        await useCase.execute({ id: project.id });
 
-        expect(projects.has(projectId)).toBe(false);
-        expect(eventBus.publish).toHaveBeenCalledOnce();
+        expect(await repository.findById(project.id)).toBeNull();
+        expect(enqueue).toHaveBeenCalledOnce();
 
-        const event = publishedEvents[0]!;
+        const event = enqueue.mock.calls[0]![0];
 
-        expect(event).toBeInstanceOf(ProjectDeletedEvent);
         expect(event.eventType).toBe("project.deleted");
         expect(event.eventId).toBe("event-1");
-        expect(event.aggregateId).toBe(projectId);
-        expect(event.occurredAt).toEqual(fixedDate);
-        expect((event as ProjectDeletedEvent).title).toBe("Test project");
+        expect(event.aggregateId).toBe(project.id);
+        expect(event.occurredAt).toBe(fixedDate.toISOString());
+
+        expect(event.payload).toEqual({
+            title: "Project to delete"
+        });
     });
 
-    it("does not publish an event when deletion fails", async () => {
-        const { repository, unitOfWork, clock } = createTestEnvironment();
+    it("does not enqueue an event when deletion fails", async () => {
+        const {
+            repository,
+            useCase,
+            project,
+            enqueue
+        } = setup();
 
-        vi.mocked(repository.delete).mockRejectedValueOnce(
+        vi.spyOn(repository, "delete").mockRejectedValue(
             new Error("Database error")
         );
 
-        const eventBus: EventBus = {
-            publish: vi.fn(async (_event: DomainEvent) => {}),
-            subscribe: vi.fn(() => () => {})
-        };
-
-        const idGenerator: IdGenerator = {
-            generate: vi.fn(() => "event-2" as EntityId)
-        };
-
-        const useCase = new DeleteProject(
-            repository,
-            unitOfWork,
-            clock,
-            idGenerator,
-            eventBus
-        );
-
         await expect(
-            useCase.execute({ id: projectId })
+            useCase.execute({ id: project.id })
         ).rejects.toThrow("Database error");
 
-        expect(eventBus.publish).not.toHaveBeenCalled();
+        expect(enqueue).not.toHaveBeenCalled();
+        expect(await repository.findById(project.id)).toBe(project);
     });
 
-    it("does not publish an event when the project does not exist", async () => {
-        const { repository, unitOfWork, clock } = createTestEnvironment();
+    it("does not enqueue an event when the project does not exist", async () => {
+        const { useCase, enqueue, repository } = setup();
 
-        const eventBus: EventBus = {
-            publish: vi.fn(async (_event: DomainEvent) => {}),
-            subscribe: vi.fn(() => () => {})
-        };
+        await expect(
+            useCase.execute({
+                id: toEntityId("missing-project")
+            })
+        ).rejects.toThrow("Project not found");
 
-        const idGenerator: IdGenerator = {
-            generate: vi.fn(() => "event-3" as EntityId)
-        };
+        expect(enqueue).not.toHaveBeenCalled();
+        expect(repository.items.size).toBe(1);
+    });
+
+    it("requires an IdGenerator when OutboxRepository is configured", async () => {
+        const {
+            repository,
+            unitOfWork,
+            project,
+            outboxRepository
+        } = setup();
 
         const useCase = new DeleteProject(
             repository,
             unitOfWork,
-            clock,
-            idGenerator,
-            eventBus
+            createClock(),
+            undefined as unknown as IdGenerator,
+            outboxRepository
         );
 
         await expect(
-            useCase.execute({ id: "missing" as EntityId })
-        ).rejects.toBeInstanceOf(NotFoundError);
-
-        expect(eventBus.publish).not.toHaveBeenCalled();
-    });
-
-    it("requires an IdGenerator before starting the transaction when EventBus is configured", async () => {
-        const { repository, unitOfWork, clock } = createTestEnvironment();
-
-        const eventBus: EventBus = {
-            publish: vi.fn(async (_event: DomainEvent) => {}),
-            subscribe: vi.fn(() => () => {})
-        };
-
-        const useCase = new DeleteProject(
-            repository,
-            unitOfWork,
-            clock,
-            undefined,
-            eventBus
-        );
-
-        await expect(
-            useCase.execute({ id: projectId })
+            useCase.execute({ id: project.id })
         ).rejects.toThrow(
-            "IdGenerator is required when EventBus is provided"
+            "IdGenerator is required when OutboxRepository is configured"
         );
 
-        expect(unitOfWork.execute).not.toHaveBeenCalled();
-        expect(repository.delete).not.toHaveBeenCalled();
+        expect(unitOfWork.executeCount).toBe(0);
+        expect(await repository.findById(project.id)).toBe(project);
     });
 });

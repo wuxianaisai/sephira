@@ -39,14 +39,14 @@ export function createSephiraApplication(
         projects: {
             create: createProjectUseCase(databaseManager),
             update: createUpdateProjectUseCase(databaseManager),
-            delete: createDeleteProjectUseCase(databaseManager, eventBus),
+            delete: createDeleteProjectUseCase(databaseManager),
             get: createGetProjectUseCase(databaseManager),
             list: createListProjectsUseCase(databaseManager)
         },
 
         relations: {
-            create: createRelationUseCase(databaseManager, eventBus),
-            delete: createDeleteRelationUseCase(databaseManager, eventBus),
+            create: createRelationUseCase(databaseManager),
+            delete: createDeleteRelationUseCase(databaseManager),
             get: createGetRelationUseCase(databaseManager),
             list: createListRelationsUseCase(databaseManager)
         }

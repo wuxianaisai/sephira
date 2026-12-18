@@ -4,9 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-    SystemClock
-} from "@sephira/core";
+import { SystemClock } from "@sephira/core";
 
 import { defaultMigrations } from "@sephira/storage-sqlite";
 
@@ -50,7 +48,6 @@ describe("Sephira application integration", () => {
         const eventBus = new InMemoryEventBus();
         const app = createSephiraApplication(manager, eventBus);
 
-        // Verify the application structure.
         expect(app.eventBus).toBe(eventBus);
 
         expect(Object.keys(app.tasks)).toHaveLength(5);
@@ -69,7 +66,6 @@ describe("Sephira application integration", () => {
             expect(useCase.execute).toBeTypeOf("function");
         }
 
-        // Subscribe to all domain events.
         const receivedEvents: Array<{
             eventType: string;
             sourceId?: string;
@@ -94,8 +90,6 @@ describe("Sephira application integration", () => {
             });
         }
 
-        // Application is created without a lifecycle worker.
-        // Dispatch Outbox events explicitly.
         const dispatcher = new OutboxDispatcher(
             manager.outboxRepository,
             eventBus,
@@ -103,6 +97,7 @@ describe("Sephira application integration", () => {
         );
 
         // Task lifecycle.
+
         const task = await app.tasks.create.execute({
             title: "Build Sephira",
             description: "Create the application core"
@@ -141,15 +136,32 @@ describe("Sephira application integration", () => {
         expect(tasks).toHaveLength(1);
 
         // Project lifecycle.
+
         const project = await app.projects.create.execute({
             title: "Sephira Development",
             description: "Main development project"
+        });
+
+        const createProjectDispatchResult =
+            await dispatcher.dispatchPending();
+
+        expect(createProjectDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
         });
 
         await app.projects.update.execute({
             id: project.id,
             title: "Sephira",
             status: "active"
+        });
+
+        const updateProjectDispatchResult =
+            await dispatcher.dispatchPending();
+
+        expect(updateProjectDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
         });
 
         const foundProject = await app.projects.get.execute({
@@ -163,10 +175,19 @@ describe("Sephira application integration", () => {
         expect(projects).toHaveLength(1);
 
         // Relation lifecycle.
+
         const relation = await app.relations.create.execute({
             sourceId: task.id,
             targetId: project.id,
             type: "belongs_to"
+        });
+
+        const createRelationDispatchResult =
+            await dispatcher.dispatchPending();
+
+        expect(createRelationDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
         });
 
         const foundRelation = await app.relations.get.execute({
@@ -183,11 +204,20 @@ describe("Sephira application integration", () => {
             id: relation.id
         });
 
+        const deleteRelationDispatchResult =
+            await dispatcher.dispatchPending();
+
+        expect(deleteRelationDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
+        });
+
         expect(
             await app.relations.list.execute()
         ).toHaveLength(0);
 
-        // Delete task and project.
+        // Delete task.
+
         await app.tasks.delete.execute({
             id: task.id
         });
@@ -200,11 +230,22 @@ describe("Sephira application integration", () => {
             failed: 0
         });
 
+        // Delete project.
+
         await app.projects.delete.execute({
             id: project.id
         });
 
+        const deleteProjectDispatchResult =
+            await dispatcher.dispatchPending();
+
+        expect(deleteProjectDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
+        });
+
         // Verify event delivery order.
+
         expect(
             receivedEvents.map((event) => event.eventType)
         ).toEqual([
@@ -219,6 +260,7 @@ describe("Sephira application integration", () => {
         ]);
 
         // Verify relation.created event data.
+
         const createdRelationEvent = receivedEvents.find(
             (event) => event.eventType === "relation.created"
         );
@@ -232,6 +274,7 @@ describe("Sephira application integration", () => {
         );
 
         // Verify relation.deleted event data.
+
         const deletedRelationEvent = receivedEvents.find(
             (event) => event.eventType === "relation.deleted"
         );

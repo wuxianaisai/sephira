@@ -2,21 +2,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
     DeleteRelation,
+    FixedClock,
+    Relation,
     RelationDeletedEvent,
-    Relation
+    NotFoundError,
+    toEntityId,
+    serializeDomainEvent
 } from "../src/index.js";
 
 import type {
     RelationRepository,
     UnitOfWork,
-    EventBus,
-    DomainEvent,
     IdGenerator,
-    Clock
+    Clock,
+    OutboxRepository
 } from "../src/index.js";
-
-import { NotFoundError } from "../src/shared/errors.js";
-import { toEntityId } from "../src/shared/identity.js";
 
 describe("DeleteRelation", () => {
     const relationId = toEntityId("relation-1");
@@ -37,6 +37,9 @@ describe("DeleteRelation", () => {
     let foundRelation: Relation | null;
     let relationRepository: RelationRepository;
     let unitOfWork: UnitOfWork;
+    let clock: Clock;
+    let idGenerator: IdGenerator;
+    let outboxRepository: OutboxRepository;
     let useCase: DeleteRelation;
 
     beforeEach(() => {
@@ -50,9 +53,9 @@ describe("DeleteRelation", () => {
             findByEntityId: vi.fn(async () => []),
             findByType: vi.fn(async () => []),
             findMatching: vi.fn(async () => []),
-            save: vi.fn(async () => { }),
-            delete: vi.fn(async () => { }),
-            deleteByEntityId: vi.fn(async () => { }),
+            save: vi.fn(async () => {}),
+            delete: vi.fn(async () => {}),
+            deleteByEntityId: vi.fn(async () => {}),
             exists: vi.fn(async () => false)
         };
 
@@ -60,12 +63,23 @@ describe("DeleteRelation", () => {
             execute: vi.fn(async (operation) => operation())
         };
 
+        clock = new FixedClock(now);
+
+        idGenerator = {
+            generate: vi.fn(() => eventId)
+        };
+
+        outboxRepository = {
+            enqueue: vi.fn(async () => {}),
+            findPending: vi.fn(async () => []),
+            markAsProcessed: vi.fn(async () => {}),
+            recordFailure: vi.fn(async () => {})
+        };
+
         useCase = new DeleteRelation(
             relationRepository,
             unitOfWork,
-            {
-                now: () => new Date(now)
-            }
+            clock
         );
     });
 
@@ -92,128 +106,89 @@ describe("DeleteRelation", () => {
         expect(relationRepository.delete).not.toHaveBeenCalled();
     });
 
-    it("should publish RelationDeletedEvent after successful deletion", async () => {
-        const publishedEvents: DomainEvent[] = [];
-
-        const eventBus: EventBus = {
-            publish: vi.fn(async (event) => {
-                publishedEvents.push(event);
-            }),
-            subscribe: vi.fn(() => () => { })
-        };
-
-        const clock: Clock = {
-            now: () => new Date(now)
-        };
-
-        const idGenerator: IdGenerator = {
-            generate: vi.fn(() => eventId)
-        };
-
+    it("should enqueue RelationDeletedEvent inside the unit of work", async () => {
         const eventUseCase = new DeleteRelation(
             relationRepository,
             unitOfWork,
             clock,
             idGenerator,
-            eventBus
+            outboxRepository
         );
 
         await eventUseCase.execute({ id: relationId });
 
-        expect(eventBus.publish).toHaveBeenCalledOnce();
-        expect(publishedEvents).toHaveLength(1);
-        expect(publishedEvents[0]).toBeInstanceOf(RelationDeletedEvent);
+        expect(outboxRepository.enqueue).toHaveBeenCalledOnce();
 
+        const enqueueMock = vi.mocked(outboxRepository.enqueue);
         const deleteMock = vi.mocked(relationRepository.delete);
-        const publishMock = vi.mocked(eventBus.publish);
 
         expect(deleteMock.mock.invocationCallOrder[0])
-            .toBeLessThan(publishMock.mock.invocationCallOrder[0]);
+            .toBeLessThan(enqueueMock.mock.invocationCallOrder[0]);
+
+        expect(unitOfWork.execute).toHaveBeenCalledOnce();
     });
 
-    it("should publish an event with correct data", async () => {
-        const publishedEvents: DomainEvent[] = [];
-
-        const eventBus: EventBus = {
-            publish: vi.fn(async (event) => {
-                publishedEvents.push(event);
-            }),
-            subscribe: vi.fn(() => () => { })
-        };
-
-        const clock: Clock = {
-            now: () => new Date(now)
-        };
-
-        const idGenerator: IdGenerator = {
-            generate: vi.fn(() => eventId)
-        };
-
+    it("should enqueue a serialized event with correct data", async () => {
         const eventUseCase = new DeleteRelation(
             relationRepository,
             unitOfWork,
             clock,
             idGenerator,
-            eventBus
+            outboxRepository
         );
 
         await eventUseCase.execute({ id: relationId });
 
-        const event = publishedEvents[0] as RelationDeletedEvent;
+        const event = vi.mocked(outboxRepository.enqueue)
+            .mock.calls[0][0];
 
-        expect(event.eventId).toBe(eventId);
-        expect(event.aggregateId).toBe(relationId);
-        expect(event.occurredAt).toEqual(now);
-        expect(event.sourceId).toBe(sourceId);
-        expect(event.targetId).toBe(targetId);
-        expect(event.type).toBe("depends_on");
+        expect(event).toEqual({
+            eventId,
+            eventType: "relation.deleted",
+            aggregateId: relationId,
+            occurredAt: now.toISOString(),
+            version: 1,
+            payload: {
+                sourceId,
+                targetId,
+                type: "depends_on"
+            }
+        });
     });
 
-    it("should not publish an event when relation does not exist", async () => {
+    it("should generate an event ID when enqueuing the event", async () => {
+        const eventUseCase = new DeleteRelation(
+            relationRepository,
+            unitOfWork,
+            clock,
+            idGenerator,
+            outboxRepository
+        );
+
+        await eventUseCase.execute({ id: relationId });
+
+        expect(idGenerator.generate).toHaveBeenCalledOnce();
+    });
+
+    it("should not enqueue an event when relation does not exist", async () => {
         foundRelation = null;
-
-        const eventBus: EventBus = {
-            publish: vi.fn(async () => { }),
-            subscribe: vi.fn(() => () => { })
-        };
-
-        const clock: Clock = {
-            now: () => new Date(now)
-        };
-
-        const idGenerator: IdGenerator = {
-            generate: vi.fn(() => eventId)
-        };
 
         const eventUseCase = new DeleteRelation(
             relationRepository,
             unitOfWork,
             clock,
             idGenerator,
-            eventBus
+            outboxRepository
         );
 
         await expect(
             eventUseCase.execute({ id: relationId })
         ).rejects.toBeInstanceOf(NotFoundError);
 
-        expect(eventBus.publish).not.toHaveBeenCalled();
+        expect(outboxRepository.enqueue).not.toHaveBeenCalled();
     });
 
-    it("should not publish an event when deletion fails", async () => {
-        const eventBus: EventBus = {
-            publish: vi.fn(async () => { }),
-            subscribe: vi.fn(() => () => { })
-        };
-
-        const clock: Clock = {
-            now: () => new Date(now)
-        };
-
-        const idGenerator: IdGenerator = {
-            generate: vi.fn(() => eventId)
-        };
-
+    it("should not enqueue an event when deletion fails", async () => {
         vi.mocked(relationRepository.delete).mockRejectedValueOnce(
             new Error("Database error")
         );
@@ -223,13 +198,56 @@ describe("DeleteRelation", () => {
             unitOfWork,
             clock,
             idGenerator,
-            eventBus
+            outboxRepository
         );
 
         await expect(
             eventUseCase.execute({ id: relationId })
         ).rejects.toThrow("Database error");
 
-        expect(eventBus.publish).not.toHaveBeenCalled();
+        expect(outboxRepository.enqueue).not.toHaveBeenCalled();
+    });
+
+    it("should propagate OutboxRepository errors", async () => {
+        vi.mocked(outboxRepository.enqueue).mockRejectedValueOnce(
+            new Error("Outbox error")
+        );
+
+        const eventUseCase = new DeleteRelation(
+            relationRepository,
+            unitOfWork,
+            clock,
+            idGenerator,
+            outboxRepository
+        );
+
+        await expect(
+            eventUseCase.execute({ id: relationId })
+        ).rejects.toThrow("Outbox error");
+    });
+
+    it("should require an IdGenerator when OutboxRepository is provided", async () => {
+        const eventUseCase = new DeleteRelation(
+            relationRepository,
+            unitOfWork,
+            clock,
+            undefined,
+            outboxRepository
+        );
+
+        await expect(
+            eventUseCase.execute({ id: relationId })
+        ).rejects.toThrow(
+            "IdGenerator is required when OutboxRepository is provided"
+        );
+
+        expect(unitOfWork.execute).not.toHaveBeenCalled();
+        expect(relationRepository.delete).not.toHaveBeenCalled();
+    });
+
+    it("should not enqueue an event when no OutboxRepository is provided", async () => {
+        await useCase.execute({ id: relationId });
+
+        expect(relationRepository.delete).toHaveBeenCalledWith(relationId);
     });
 });

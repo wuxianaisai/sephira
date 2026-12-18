@@ -53,7 +53,6 @@ describe("Project CRUD integration", () => {
 
         await manager.initialize();
 
-        // Create
         const createProject = createProjectUseCase(manager);
 
         const created = await createProject.execute({
@@ -65,7 +64,6 @@ describe("Project CRUD integration", () => {
         expect(created.status).toBe("active");
         expect(created.id).toBeTruthy();
 
-        // Get
         const getProject = createGetProjectUseCase(manager);
 
         const found = await getProject.execute({
@@ -75,7 +73,6 @@ describe("Project CRUD integration", () => {
         expect(found.id).toBe(created.id);
         expect(found.title).toBe("Learn TypeScript");
 
-        // Update
         const updateProject = createUpdateProjectUseCase(manager);
 
         const updated = await updateProject.execute({
@@ -87,7 +84,6 @@ describe("Project CRUD integration", () => {
         expect(updated.title).toBe("Master TypeScript");
         expect(updated.status).toBe("on_hold");
 
-        // List
         const listProjects = createListProjectsUseCase(manager);
 
         const projects = await listProjects.execute();
@@ -95,7 +91,6 @@ describe("Project CRUD integration", () => {
         expect(projects).toHaveLength(1);
         expect(projects[0]?.title).toBe("Master TypeScript");
 
-        // Delete
         const deleteProject = createDeleteProjectUseCase(manager);
 
         await deleteProject.execute({
@@ -106,7 +101,6 @@ describe("Project CRUD integration", () => {
 
         expect(remainingProjects).toHaveLength(0);
 
-        // Verify that the deleted project cannot be retrieved
         await expect(
             getProject.execute({ id: created.id })
         ).rejects.toBeInstanceOf(NotFoundError);
@@ -141,10 +135,8 @@ describe("Project CRUD integration", () => {
             description: "Test project event integration"
         });
 
-        // Event is stored in the Outbox, not published immediately.
         expect(receivedEvents).toHaveLength(0);
 
-        // Dispatch pending events to the EventBus.
         const dispatcher = new OutboxDispatcher(
             manager.outboxRepository,
             eventBus,
@@ -200,20 +192,42 @@ describe("Project CRUD integration", () => {
             }
         );
 
+        const createDispatcher = new OutboxDispatcher(
+            manager.outboxRepository,
+            eventBus,
+            new SystemClock()
+        );
+
         const created = await createProjectUseCase(manager).execute({
             title: "Original project",
             description: "Original description"
         });
 
-        const updateProject = createUpdateProjectUseCase(
-            manager
-        );
+        const createDispatchResult =
+            await createDispatcher.dispatchPending();
+
+        expect(createDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
+        });
+
+        const updateProject = createUpdateProjectUseCase(manager);
 
         const updated = await updateProject.execute({
             id: created.id,
             title: "Updated project",
             description: "Updated description",
             status: "completed"
+        });
+
+        expect(receivedEvents).toHaveLength(0);
+
+        const updateDispatchResult =
+            await createDispatcher.dispatchPending();
+
+        expect(updateDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
         });
 
         expect(receivedEvents).toHaveLength(1);
@@ -263,23 +277,41 @@ describe("Project CRUD integration", () => {
             }
         );
 
-        // Create project
+        const dispatcher = new OutboxDispatcher(
+            manager.outboxRepository,
+            eventBus,
+            new SystemClock()
+        );
+
         const created = await createProjectUseCase(manager).execute({
             title: "Project to delete",
             description: "Test deletion event"
         });
 
-        // Delete project
-        const deleteProject = createDeleteProjectUseCase(
-            manager,
-            eventBus
-        );
+        const createDispatchResult =
+            await dispatcher.dispatchPending();
+
+        expect(createDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
+        });
+
+        const deleteProject = createDeleteProjectUseCase(manager);
 
         await deleteProject.execute({
             id: created.id
         });
 
-        // Verify that project was deleted from SQLite
+        expect(receivedEvents).toHaveLength(0);
+
+        const deleteDispatchResult =
+            await dispatcher.dispatchPending();
+
+        expect(deleteDispatchResult).toEqual({
+            processed: 1,
+            failed: 0
+        });
+
         const remainingProjects = await createListProjectsUseCase(
             manager
         ).execute();
@@ -292,7 +324,6 @@ describe("Project CRUD integration", () => {
             })
         ).rejects.toBeInstanceOf(NotFoundError);
 
-        // Verify published event
         expect(receivedEvents).toHaveLength(1);
 
         const event = receivedEvents[0]!;

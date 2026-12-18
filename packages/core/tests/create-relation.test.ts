@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
+
 import {
     CreateRelation,
     FixedClock,
-    ValidationError,
-    RelationCreatedEvent
+    ValidationError
 } from "../src/index.js";
 
 import type {
@@ -11,16 +11,22 @@ import type {
     RelationRepository,
     UnitOfWork,
     IdGenerator,
-    EntityId,
-    EventBus,
-    DomainEvent
+    EntityId
 } from "../src/index.js";
+
+import type {
+    OutboxRepository
+} from "../src/application/ports/outbox-repository.js";
+
+import type {
+    SerializedDomainEvent
+} from "../src/domain/events/serialized-domain-event.js";
 
 describe("CreateRelation", () => {
     const now = new Date("2026-12-16T10:00:00.000Z");
     const relationId = "relation-1" as EntityId;
 
-    function createTestEnvironment(eventBus?: EventBus) {
+    function createTestEnvironment() {
         const relations: Relation[] = [];
 
         const repository: RelationRepository = {
@@ -31,11 +37,13 @@ describe("CreateRelation", () => {
             findByEntityId: vi.fn(async () => relations),
             findByType: vi.fn(async () => relations),
             findMatching: vi.fn(async () => []),
+
             save: vi.fn(async (relation) => {
                 relations.push(relation);
             }),
-            delete: vi.fn(async () => { }),
-            deleteByEntityId: vi.fn(async () => { }),
+
+            delete: vi.fn(async () => {}),
+            deleteByEntityId: vi.fn(async () => {}),
             exists: vi.fn(async () => false)
         };
 
@@ -44,17 +52,14 @@ describe("CreateRelation", () => {
         };
 
         const idGenerator: IdGenerator = {
-            generate: vi.fn()
-                .mockReturnValueOnce(relationId)
-                .mockReturnValueOnce("event-1" as EntityId)
+            generate: vi.fn(() => relationId)
         };
 
         const useCase = new CreateRelation(
             repository,
             unitOfWork,
             idGenerator,
-            new FixedClock(now),
-            eventBus
+            new FixedClock(now)
         );
 
         return {
@@ -63,6 +68,24 @@ describe("CreateRelation", () => {
             unitOfWork,
             idGenerator,
             relations
+        };
+    }
+
+    function createOutboxRepository() {
+        const enqueue = vi.fn(
+            async (_event: SerializedDomainEvent): Promise<void> => {}
+        );
+
+        const outboxRepository = {
+            enqueue,
+            findPending: vi.fn(async () => []),
+            markAsProcessed: vi.fn(async () => {}),
+            recordFailure: vi.fn(async () => {})
+        } satisfies OutboxRepository;
+
+        return {
+            outboxRepository,
+            enqueue
         };
     }
 
@@ -80,87 +103,9 @@ describe("CreateRelation", () => {
         expect(relation.targetId).toBe("project-1");
         expect(relation.type).toBe("belongs_to");
         expect(relation.createdAt).toEqual(now);
+
         expect(relations).toHaveLength(1);
-    });
-
-    it("publishes RelationCreatedEvent after successful persistence", async () => {
-        const publishedEvents: DomainEvent[] = [];
-
-        const eventBus: EventBus = {
-            publish: vi.fn(async (event) => {
-                publishedEvents.push(event);
-            }),
-            subscribe: vi.fn(() => () => { })
-        };
-
-        const { useCase, repository } = createTestEnvironment(eventBus);
-
-        await useCase.execute({
-            sourceId: "task-1" as EntityId,
-            targetId: "project-1" as EntityId,
-            type: "belongs_to"
-        });
-
-        expect(eventBus.publish).toHaveBeenCalledOnce();
-        expect(publishedEvents).toHaveLength(1);
-        expect(publishedEvents[0]).toBeInstanceOf(RelationCreatedEvent);
-
-        const saveMock = vi.mocked(repository.save);
-        const publishMock = vi.mocked(eventBus.publish);
-
-        expect(saveMock.mock.invocationCallOrder[0])
-            .toBeLessThan(publishMock.mock.invocationCallOrder[0]);
-    });
-
-    it("publishes an event with correct data", async () => {
-        const publishedEvents: DomainEvent[] = [];
-
-        const eventBus: EventBus = {
-            publish: vi.fn(async (event) => {
-                publishedEvents.push(event);
-            }),
-            subscribe: vi.fn(() => () => { })
-        };
-
-        const { useCase } = createTestEnvironment(eventBus);
-
-        await useCase.execute({
-            sourceId: "task-1" as EntityId,
-            targetId: "project-1" as EntityId,
-            type: "belongs_to"
-        });
-
-        const event = publishedEvents[0] as RelationCreatedEvent;
-
-        expect(event.eventId).toBe("event-1");
-        expect(event.aggregateId).toBe(relationId);
-        expect(event.occurredAt).toEqual(now);
-        expect(event.sourceId).toBe("task-1");
-        expect(event.targetId).toBe("project-1");
-        expect(event.type).toBe("belongs_to");
-    });
-
-    it("does not publish an event when persistence fails", async () => {
-        const eventBus: EventBus = {
-            publish: vi.fn(async () => { }),
-            subscribe: vi.fn(() => () => { })
-        };
-
-        const { useCase, repository } = createTestEnvironment(eventBus);
-
-        vi.mocked(repository.save).mockRejectedValueOnce(
-            new Error("Database error")
-        );
-
-        await expect(
-            useCase.execute({
-                sourceId: "task-1" as EntityId,
-                targetId: "project-1" as EntityId,
-                type: "belongs_to"
-            })
-        ).rejects.toThrow("Database error");
-
-        expect(eventBus.publish).not.toHaveBeenCalled();
+        expect(relations[0]).toBe(relation);
     });
 
     it("generates a new ID", async () => {
@@ -185,6 +130,128 @@ describe("CreateRelation", () => {
         });
 
         expect(unitOfWork.execute).toHaveBeenCalledOnce();
+    });
+
+    it("enqueues RelationCreatedEvent after saving the relation", async () => {
+        const {
+            repository,
+            unitOfWork,
+            relations
+        } = createTestEnvironment();
+
+        const { outboxRepository, enqueue } =
+            createOutboxRepository();
+
+        const idGenerator: IdGenerator = {
+            generate: vi.fn()
+                .mockReturnValueOnce(relationId)
+                .mockReturnValueOnce("event-1" as EntityId)
+        };
+
+        const useCase = new CreateRelation(
+            repository,
+            unitOfWork,
+            idGenerator,
+            new FixedClock(now),
+            outboxRepository
+        );
+
+        const relation = await useCase.execute({
+            sourceId: "task-1" as EntityId,
+            targetId: "project-1" as EntityId,
+            type: "belongs_to"
+        });
+
+        expect(relations).toHaveLength(1);
+        expect(enqueue).toHaveBeenCalledOnce();
+
+        const event = enqueue.mock.calls[0]![0];
+
+        expect(event.eventType).toBe("relation.created");
+        expect(event.eventId).toBe("event-1");
+        expect(event.aggregateId).toBe(relation.id);
+        expect(event.occurredAt).toBe(now.toISOString());
+
+        expect(event.payload).toEqual({
+            sourceId: "task-1",
+            targetId: "project-1",
+            type: "belongs_to"
+        });
+
+        expect(unitOfWork.execute).toHaveBeenCalledOnce();
+    });
+
+    it("does not enqueue an event when saving fails", async () => {
+        const {
+            repository,
+            unitOfWork,
+            relations
+        } = createTestEnvironment();
+
+        const { outboxRepository, enqueue } =
+            createOutboxRepository();
+
+        vi.mocked(repository.save).mockRejectedValueOnce(
+            new Error("Database error")
+        );
+
+        const useCase = new CreateRelation(
+            repository,
+            unitOfWork,
+            {
+                generate: vi.fn().mockReturnValue(relationId)
+            },
+            new FixedClock(now),
+            outboxRepository
+        );
+
+        await expect(
+            useCase.execute({
+                sourceId: "task-1" as EntityId,
+                targetId: "project-1" as EntityId,
+                type: "belongs_to"
+            })
+        ).rejects.toThrow("Database error");
+
+        expect(enqueue).not.toHaveBeenCalled();
+        expect(relations).toHaveLength(0);
+    });
+
+    it("propagates Outbox errors", async () => {
+        const {
+            repository,
+            unitOfWork,
+            relations
+        } = createTestEnvironment();
+
+        const { outboxRepository } =
+            createOutboxRepository();
+
+        vi.mocked(outboxRepository.enqueue).mockRejectedValueOnce(
+            new Error("Outbox error")
+        );
+
+        const useCase = new CreateRelation(
+            repository,
+            unitOfWork,
+            {
+                generate: vi.fn()
+                    .mockReturnValueOnce(relationId)
+                    .mockReturnValueOnce("event-1" as EntityId)
+            },
+            new FixedClock(now),
+            outboxRepository
+        );
+
+        await expect(
+            useCase.execute({
+                sourceId: "task-1" as EntityId,
+                targetId: "project-1" as EntityId,
+                type: "belongs_to"
+            })
+        ).rejects.toThrow("Outbox error");
+
+        expect(relations).toHaveLength(1);
     });
 
     it("rejects an empty source ID", async () => {

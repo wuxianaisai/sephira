@@ -3,10 +3,11 @@ import type { EntityId, IdGenerator } from "../../shared/identity.js";
 
 import { Relation } from "../../domain/entities/relation.js";
 import { RelationCreatedEvent } from "../../domain/events/relation-created.event.js";
+import { serializeDomainEvent } from "../../domain/events/domain-event-serializer.js";
 
 import type { RelationRepository } from "../ports/relation-repository.js";
 import type { UnitOfWork } from "../ports/unit-of-work.js";
-import type { EventBus } from "../ports/event-bus.js";
+import type { OutboxRepository } from "../ports/outbox-repository.js";
 
 import { assertNonEmptyString } from "../../shared/validation.js";
 
@@ -22,8 +23,8 @@ export class CreateRelation {
         private readonly unitOfWork: UnitOfWork,
         private readonly idGenerator: IdGenerator,
         private readonly clock: Clock,
-        private readonly eventBus?: EventBus
-    ) { }
+        private readonly outboxRepository?: OutboxRepository
+    ) {}
 
     async execute(input: CreateRelationInput): Promise<Relation> {
         assertNonEmptyString(input.sourceId, "Source ID");
@@ -42,20 +43,22 @@ export class CreateRelation {
 
         await this.unitOfWork.execute(async () => {
             await this.relationRepository.save(relation);
-        });
 
-        if (this.eventBus) {
-            await this.eventBus.publish(
-                new RelationCreatedEvent({
+            if (this.outboxRepository) {
+                const event = new RelationCreatedEvent({
                     eventId: this.idGenerator.generate(),
                     aggregateId: relation.id,
                     occurredAt: now,
                     sourceId: relation.sourceId,
                     targetId: relation.targetId,
                     type: relation.type
-                })
-            );
-        }
+                });
+
+                await this.outboxRepository.enqueue(
+                    serializeDomainEvent(event)
+                );
+            }
+        });
 
         return relation;
     }
