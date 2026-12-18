@@ -3,7 +3,11 @@ node_modules/
 
 # Build output
 dist/
+out/
 coverage/
+
+# Build caches
+*.tsbuildinfo
 
 # Environment variables
 .env
@@ -12,3 +16,7 @@ coverage/
 
 # Logs
 *.log
+
+# OS files
+.DS_Store
+Thumbs.db

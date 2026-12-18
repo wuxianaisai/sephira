@@ -12,6 +12,8 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@sephira/platform-node": "0.1.0",
+    "@sephira/storage-sqlite": "0.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

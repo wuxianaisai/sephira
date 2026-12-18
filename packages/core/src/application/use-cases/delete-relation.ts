@@ -6,7 +6,6 @@ import type {
 
 import { NotFoundError } from "../../shared/errors.js";
 
-import type { Relation } from "../../domain/entities/relation.js";
 import { RelationDeletedEvent } from "../../domain/events/relation-deleted.event.js";
 import { serializeDomainEvent } from "../../domain/events/domain-event-serializer.js";
 
