@@ -8,6 +8,7 @@ import type {
     CreateTaskInput,
     DeleteTaskInput,
     SephiraAPI,
+    UpdateTaskInput,
     UpdateTaskStatusInput,
 } from '../src/electron.ts'
 
@@ -22,6 +23,10 @@ const sephiraAPI: SephiraAPI = {
 
     createTask: (input: CreateTaskInput) => {
         return ipcRenderer.invoke('tasks:create', input)
+    },
+
+    updateTask: (input: UpdateTaskInput) => {
+        return ipcRenderer.invoke('tasks:update', input)
     },
 
     updateTaskStatus: (input: UpdateTaskStatusInput) => {

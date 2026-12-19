@@ -51,6 +51,13 @@ interface CreateTaskInput {
     estimatedDurationSeconds?: number | null
 }
 
+interface UpdateTaskInput {
+    id: EntityId
+    title?: string
+    description?: string
+    estimatedDurationSeconds?: number | null
+}
+
 interface UpdateTaskStatusInput {
     id: EntityId
     status: TaskStatus
@@ -162,6 +169,52 @@ function parseCreateTaskInput(value: unknown): CreateTaskInput {
     }
 }
 
+function parseUpdateTaskInput(value: unknown): UpdateTaskInput {
+    const input = parseObject(value)
+
+    const id = parseTaskId(input)
+
+    const result: UpdateTaskInput = {
+        id,
+    }
+
+    if (input.title !== undefined) {
+        if (
+            typeof input.title !== 'string' ||
+            input.title.trim().length === 0
+        ) {
+            throw new Error('Task title must be a non-empty string')
+        }
+
+        result.title = input.title.trim()
+    }
+
+    if (input.description !== undefined) {
+        if (typeof input.description !== 'string') {
+            throw new Error('Task description must be a string')
+        }
+
+        result.description = input.description.trim()
+    }
+
+    if (input.estimatedDurationSeconds !== undefined) {
+        result.estimatedDurationSeconds =
+            parseEstimatedDurationSeconds(
+                input.estimatedDurationSeconds,
+            )
+    }
+
+    if (
+        result.title === undefined &&
+        result.description === undefined &&
+        result.estimatedDurationSeconds === undefined
+    ) {
+        throw new Error('At least one field must be provided')
+    }
+
+    return result
+}
+
 function parseUpdateTaskStatusInput(
     value: unknown,
 ): UpdateTaskStatusInput {
@@ -259,6 +312,19 @@ function registerIpcHandlers(): void {
             const input = parseCreateTaskInput(value)
 
             const task = await sephira.application.tasks.create.execute(
+                input,
+            )
+
+            return toTaskDto(task)
+        },
+    )
+
+    ipcMain.handle(
+        'tasks:update',
+        async (_event, value: unknown) => {
+            const input = parseUpdateTaskInput(value)
+
+            const task = await sephira.application.tasks.update.execute(
                 input,
             )
 

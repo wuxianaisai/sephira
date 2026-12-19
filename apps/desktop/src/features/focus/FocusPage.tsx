@@ -10,6 +10,7 @@ type PomodoroPhase = 'work' | 'short-break' | 'long-break'
 
 interface FocusPageProps {
     tasks: TaskDTO[]
+    initialTaskId: string | null
     onBack: () => void
 }
 
@@ -53,12 +54,18 @@ function getPhaseLabel(phase: PomodoroPhase): string {
     }
 }
 
-function FocusPage({ tasks, onBack }: FocusPageProps) {
+function FocusPage({
+    tasks,
+    initialTaskId,
+    onBack,
+}: FocusPageProps) {
     const [mode, setMode] = useState<TimerMode>('free')
     const [status, setStatus] = useState<TimerStatus>('idle')
     const [phase, setPhase] = useState<PomodoroPhase>('work')
 
-    const [selectedTaskId, setSelectedTaskId] = useState('')
+    const [selectedTaskId, setSelectedTaskId] = useState(
+        initialTaskId ?? '',
+    )
 
     const [freeHours, setFreeHours] = useState('1')
     const [freeMinutes, setFreeMinutes] = useState('0')
@@ -273,7 +280,6 @@ function FocusPage({ tasks, onBack }: FocusPageProps) {
             Math.ceil((endsAt - now) / 1000),
         )
 
-        // Сразу блокируем обработку завершения текущего интервала.
         completionHandledRef.current = true
 
         setRemainingSeconds(nextRemaining)
@@ -292,7 +298,6 @@ function FocusPage({ tasks, onBack }: FocusPageProps) {
         const currentStartedAt = segmentStartedAt
         const currentEndsAt = endsAt
 
-        // Сначала блокируем таймер, чтобы интервал не завершился повторно.
         completionHandledRef.current = true
 
         setStatus('idle')
@@ -692,7 +697,10 @@ function FocusPage({ tasks, onBack }: FocusPageProps) {
                             <option value="">Без привязки к задаче</option>
 
                             {tasks
-                                .filter((task) => task.status !== 'completed')
+                                .filter((task) =>
+                                    task.status !== 'completed' ||
+                                    task.id === selectedTaskId,
+                                )
                                 .map((task) => (
                                     <option
                                         key={task.id}

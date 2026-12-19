@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
 
 import type { FormEvent } from 'react'
-import type { TaskDTO, TaskStatus } from './electron'
+import type {
+    FocusSessionDTO,
+    TaskDTO,
+    TaskStatus,
+} from './electron'
 
 import FocusPage from './features/focus/FocusPage'
 
@@ -30,14 +34,16 @@ function formatDuration(totalSeconds: number): string {
 
 function App() {
     const [tasks, setTasks] = useState<TaskDTO[]>([])
+    const [focusSessions, setFocusSessions] = useState<FocusSessionDTO[]>([])
+
     const [title, setTitle] = useState('')
     const [description, setDescription] = useState('')
-
     const [estimatedHours, setEstimatedHours] = useState('')
     const [estimatedMinutes, setEstimatedMinutes] = useState('')
 
     const [appVersion, setAppVersion] = useState('')
     const [currentPage, setCurrentPage] = useState<AppPage>('tasks')
+    const [focusTaskId, setFocusTaskId] = useState<string | null>(null)
 
     const [isLoading, setIsLoading] = useState(true)
     const [isSubmitting, setIsSubmitting] = useState(false)
@@ -47,12 +53,14 @@ function App() {
     useEffect(() => {
         async function initialize(): Promise<void> {
             try {
-                const [loadedTasks, version] = await Promise.all([
+                const [loadedTasks, loadedSessions, version] = await Promise.all([
                     window.sephira.listTasks(),
+                    window.sephira.listFocusSessions(),
                     window.sephira.getAppVersion(),
                 ])
 
                 setTasks(loadedTasks)
+                setFocusSessions(loadedSessions)
                 setAppVersion(version)
             } catch (caughtError) {
                 setError(
@@ -198,6 +206,27 @@ function App() {
         }
     }
 
+    function openFocusForTask(taskId: string): void {
+        setFocusTaskId(taskId)
+        setCurrentPage('focus')
+    }
+
+    async function handleFocusBack(): Promise<void> {
+        try {
+            const loadedSessions = await window.sephira.listFocusSessions()
+            setFocusSessions(loadedSessions)
+        } catch (caughtError) {
+            setError(
+                caughtError instanceof Error
+                    ? caughtError.message
+                    : 'Не удалось обновить учёт времени',
+            )
+        }
+
+        setCurrentPage('tasks')
+        setFocusTaskId(null)
+    }
+
     const completedCount = tasks.filter(
         (task) => task.status === 'completed',
     ).length
@@ -251,7 +280,10 @@ function App() {
                     <button
                         className={`nav-item ${currentPage === 'focus' ? 'active' : ''}`}
                         type="button"
-                        onClick={() => setCurrentPage('focus')}
+                        onClick={() => {
+                            setFocusTaskId(null)
+                            setCurrentPage('focus')
+                        }}
                     >
                         <span className="nav-icon">◷</span>
                         <span>Фокус</span>
@@ -298,7 +330,10 @@ function App() {
                     <div className="page-content focus-page-content">
                         <FocusPage
                             tasks={tasks}
-                            onBack={() => setCurrentPage('tasks')}
+                            initialTaskId={focusTaskId}
+                            onBack={() => {
+                                void handleFocusBack()
+                            }}
                         />
                     </div>
                 ) : (
@@ -327,36 +362,24 @@ function App() {
 
                         <section className="stats-grid">
                             <div className="stat-card">
-                                <span className="stat-label">
-                                    ВСЕГО ЗАДАЧ
-                                </span>
-
+                                <span className="stat-label">ВСЕГО ЗАДАЧ</span>
                                 <strong>{tasks.length}</strong>
-
                                 <span className="stat-caption">
                                     Создано в системе
                                 </span>
                             </div>
 
                             <div className="stat-card">
-                                <span className="stat-label">
-                                    АКТИВНЫЕ
-                                </span>
-
+                                <span className="stat-label">АКТИВНЫЕ</span>
                                 <strong>{activeCount}</strong>
-
                                 <span className="stat-caption">
                                     Ожидают выполнения
                                 </span>
                             </div>
 
                             <div className="stat-card">
-                                <span className="stat-label">
-                                    ЗАВЕРШЕНО
-                                </span>
-
+                                <span className="stat-label">ЗАВЕРШЕНО</span>
                                 <strong>{completedCount}</strong>
-
                                 <span className="stat-caption">
                                     Выполненные задачи
                                 </span>
@@ -478,6 +501,29 @@ function App() {
                                         const isProcessing = processingTaskId === task.id
                                         const isAnyTaskProcessing = processingTaskId !== null
 
+                                        const actualSeconds = focusSessions
+                                            .filter((session) => session.taskId === task.id)
+                                            .reduce(
+                                                (total, session) => total + session.durationSeconds,
+                                                0,
+                                            )
+
+                                        const plannedSeconds = task.estimatedDurationSeconds
+
+                                        const remainingSeconds = plannedSeconds === null
+                                            ? null
+                                            : Math.max(plannedSeconds - actualSeconds, 0)
+
+                                        const progressPercent =
+                                            plannedSeconds === null || plannedSeconds <= 0
+                                                ? null
+                                                : Math.min(
+                                                    100,
+                                                    Math.round(
+                                                        (actualSeconds / plannedSeconds) * 100,
+                                                    ),
+                                                )
+
                                         const nextStatus: TaskStatus =
                                             task.status === 'todo'
                                                 ? 'in_progress'
@@ -512,13 +558,49 @@ function App() {
                                                         <p>{task.description}</p>
                                                     )}
 
-                                                    {task.estimatedDurationSeconds !== null && (
-                                                        <span className="task-estimate">
-                                                            План: {formatDuration(
-                                                                task.estimatedDurationSeconds,
-                                                            )}
-                                                        </span>
-                                                    )}
+                                                    <div className="task-time-info">
+                                                        {plannedSeconds !== null && (
+                                                            <div className="task-time-row">
+                                                                <span>План</span>
+                                                                <strong>
+                                                                    {formatDuration(plannedSeconds)}
+                                                                </strong>
+                                                            </div>
+                                                        )}
+
+                                                        {(actualSeconds > 0 || task.status === 'completed') && (
+                                                            <div className="task-time-row">
+                                                                <span>Фактически затрачено</span>
+                                                                <strong>
+                                                                    {formatDuration(actualSeconds)}
+                                                                </strong>
+                                                            </div>
+                                                        )}
+
+                                                        {remainingSeconds !== null && (
+                                                            <div className="task-time-row">
+                                                                <span>Осталось</span>
+                                                                <strong>
+                                                                    {formatDuration(remainingSeconds)}
+                                                                </strong>
+                                                            </div>
+                                                        )}
+
+                                                        {progressPercent !== null && (
+                                                            <div className="task-progress">
+                                                                <div className="task-progress-track">
+                                                                    <div
+                                                                        className="task-progress-value"
+                                                                        style={{
+                                                                            width: `${progressPercent}%`,
+                                                                        }}
+                                                                    />
+                                                                </div>
+
+                                                                <span>{progressPercent}%</span>
+                                                            </div>
+                                                        )}
+                                                    </div>
 
                                                     <span className="task-created">
                                                         Создана: {new Intl.DateTimeFormat(
@@ -543,6 +625,15 @@ function App() {
                                                 </span>
 
                                                 <div className="task-actions">
+                                                    <button
+                                                        className="task-action-button task-focus-button"
+                                                        type="button"
+                                                        disabled={isAnyTaskProcessing}
+                                                        onClick={() => openFocusForTask(task.id)}
+                                                    >
+                                                        ◷ Фокус
+                                                    </button>
+
                                                     <button
                                                         className="task-action-button"
                                                         type="button"

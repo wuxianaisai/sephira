@@ -16,6 +16,13 @@ export interface CreateTaskInput {
     estimatedDurationSeconds?: number | null
 }
 
+export interface UpdateTaskInput {
+    id: string
+    title?: string
+    description?: string
+    estimatedDurationSeconds?: number | null
+}
+
 export interface UpdateTaskStatusInput {
     id: string
     status: TaskStatus
@@ -46,6 +53,8 @@ export interface SephiraAPI {
     listTasks(): Promise<TaskDTO[]>
 
     createTask(input: CreateTaskInput): Promise<TaskDTO>
+
+    updateTask(input: UpdateTaskInput): Promise<TaskDTO>
 
     updateTaskStatus(
         input: UpdateTaskStatusInput,
