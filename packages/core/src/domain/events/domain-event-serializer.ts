@@ -41,7 +41,9 @@ function assertNonEmptyString(
         typeof value !== "string" ||
         value.trim().length === 0
     ) {
-        throw new Error(`Invalid domain event: ${field} must be a non-empty string`);
+        throw new Error(
+            `Invalid domain event: ${field} must be a non-empty string`
+        );
     }
 }
 
@@ -50,7 +52,9 @@ function assertString(
     field: string
 ): asserts value is string {
     if (typeof value !== "string") {
-        throw new Error(`Invalid domain event: ${field} must be a string`);
+        throw new Error(
+            `Invalid domain event: ${field} must be a string`
+        );
     }
 }
 
@@ -63,7 +67,9 @@ function assertRecord(
         value === null ||
         Array.isArray(value)
     ) {
-        throw new Error(`Invalid domain event: ${field} must be an object`);
+        throw new Error(
+            `Invalid domain event: ${field} must be an object`
+        );
     }
 }
 
@@ -74,7 +80,9 @@ function assertTaskStatus(
         typeof value !== "string" ||
         !TASK_STATUSES.includes(value as TaskStatus)
     ) {
-        throw new Error("Invalid domain event: payload.status is invalid");
+        throw new Error(
+            "Invalid domain event: payload.status is invalid"
+        );
     }
 }
 
@@ -85,7 +93,26 @@ function assertProjectStatus(
         typeof value !== "string" ||
         !PROJECT_STATUSES.includes(value as ProjectStatus)
     ) {
-        throw new Error("Invalid domain event: payload.status is invalid");
+        throw new Error(
+            "Invalid domain event: payload.status is invalid"
+        );
+    }
+}
+
+function assertEstimatedDurationSeconds(
+    value: unknown
+): asserts value is number | null {
+    if (
+        value !== null &&
+        (
+            typeof value !== "number" ||
+            !Number.isSafeInteger(value) ||
+            value <= 0
+        )
+    ) {
+        throw new Error(
+            "Invalid domain event: payload.estimatedDurationSeconds must be null or a positive safe integer"
+        );
     }
 }
 
@@ -94,13 +121,17 @@ function assertOccurredAt(value: Date): string {
         !(value instanceof Date) ||
         !Number.isFinite(value.getTime())
     ) {
-        throw new Error("Invalid domain event: occurredAt is invalid");
+        throw new Error(
+            "Invalid domain event: occurredAt is invalid"
+        );
     }
 
     return value.toISOString();
 }
 
-function assertCanonicalDate(value: unknown): asserts value is string {
+function assertCanonicalDate(
+    value: unknown
+): asserts value is string {
     assertNonEmptyString(value, "occurredAt");
 
     const date = new Date(value);
@@ -109,7 +140,9 @@ function assertCanonicalDate(value: unknown): asserts value is string {
         !Number.isFinite(date.getTime()) ||
         date.toISOString() !== value
     ) {
-        throw new Error("Invalid domain event: occurredAt must be a canonical ISO date");
+        throw new Error(
+            "Invalid domain event: occurredAt must be a canonical ISO date"
+        );
     }
 }
 
@@ -147,7 +180,8 @@ export function serializeDomainEvent(
 ): SerializedDomainEvent {
     if (event instanceof TaskCreatedEvent) {
         return createEnvelope(event, {
-            title: event.title
+            title: event.title,
+            estimatedDurationSeconds: event.estimatedDurationSeconds
         });
     }
 
@@ -155,7 +189,8 @@ export function serializeDomainEvent(
         return createEnvelope(event, {
             title: event.title,
             description: event.description,
-            status: event.status
+            status: event.status,
+            estimatedDurationSeconds: event.estimatedDurationSeconds
         });
     }
 
@@ -208,6 +243,9 @@ export function serializeDomainEvent(
 
 /**
  * Restores a concrete domain event from untrusted serialized data.
+ *
+ * Missing estimatedDurationSeconds is treated as null for compatibility
+ * with previously persisted task events.
  */
 export function deserializeDomainEvent(
     input: unknown
@@ -243,9 +281,19 @@ export function deserializeDomainEvent(
         case "task.created": {
             assertString(payload.title, "payload.title");
 
+            const estimatedDurationSeconds =
+                payload.estimatedDurationSeconds === undefined
+                    ? null
+                    : payload.estimatedDurationSeconds;
+
+            assertEstimatedDurationSeconds(
+                estimatedDurationSeconds
+            );
+
             return new TaskCreatedEvent({
                 ...commonProps,
-                title: payload.title
+                title: payload.title,
+                estimatedDurationSeconds
             });
         }
 
@@ -254,11 +302,21 @@ export function deserializeDomainEvent(
             assertString(payload.description, "payload.description");
             assertTaskStatus(payload.status);
 
+            const estimatedDurationSeconds =
+                payload.estimatedDurationSeconds === undefined
+                    ? null
+                    : payload.estimatedDurationSeconds;
+
+            assertEstimatedDurationSeconds(
+                estimatedDurationSeconds
+            );
+
             return new TaskUpdatedEvent({
                 ...commonProps,
                 title: payload.title,
                 description: payload.description,
-                status: payload.status
+                status: payload.status,
+                estimatedDurationSeconds
             });
         }
 
@@ -289,7 +347,10 @@ export function deserializeDomainEvent(
                     : payload.description;
 
             if (description !== undefined) {
-                assertString(description, "payload.description");
+                assertString(
+                    description,
+                    "payload.description"
+                );
             }
 
             assertProjectStatus(payload.status);
@@ -312,9 +373,18 @@ export function deserializeDomainEvent(
         }
 
         case "relation.created": {
-            assertNonEmptyString(payload.sourceId, "payload.sourceId");
-            assertNonEmptyString(payload.targetId, "payload.targetId");
-            assertNonEmptyString(payload.type, "payload.type");
+            assertNonEmptyString(
+                payload.sourceId,
+                "payload.sourceId"
+            );
+            assertNonEmptyString(
+                payload.targetId,
+                "payload.targetId"
+            );
+            assertNonEmptyString(
+                payload.type,
+                "payload.type"
+            );
 
             return new RelationCreatedEvent({
                 ...commonProps,
@@ -325,9 +395,18 @@ export function deserializeDomainEvent(
         }
 
         case "relation.deleted": {
-            assertNonEmptyString(payload.sourceId, "payload.sourceId");
-            assertNonEmptyString(payload.targetId, "payload.targetId");
-            assertNonEmptyString(payload.type, "payload.type");
+            assertNonEmptyString(
+                payload.sourceId,
+                "payload.sourceId"
+            );
+            assertNonEmptyString(
+                payload.targetId,
+                "payload.targetId"
+            );
+            assertNonEmptyString(
+                payload.type,
+                "payload.type"
+            );
 
             return new RelationDeletedEvent({
                 ...commonProps,

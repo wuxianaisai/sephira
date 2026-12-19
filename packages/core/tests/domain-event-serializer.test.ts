@@ -28,7 +28,8 @@ function createEvents(): DomainEvent[] {
             eventId: "event-task-created",
             aggregateId: toEntityId("task-001"),
             occurredAt,
-            title: "Learn TypeScript"
+            title: "Learn TypeScript",
+            estimatedDurationSeconds: null
         }),
 
         new TaskUpdatedEvent({
@@ -37,7 +38,8 @@ function createEvents(): DomainEvent[] {
             occurredAt,
             title: "Learn TypeScript",
             description: "Study advanced TypeScript",
-            status: "in_progress"
+            status: "in_progress",
+            estimatedDurationSeconds: null
         }),
 
         new TaskDeletedEvent({
@@ -114,6 +116,10 @@ describe("DomainEventSerializer", () => {
         it("should preserve common event properties", () => {
             const event = createEvents()[0];
 
+            if (!event) {
+                throw new Error("Expected task.created event");
+            }
+
             const serialized = serializeDomainEvent(event);
 
             expect(serialized).toEqual({
@@ -123,9 +129,64 @@ describe("DomainEventSerializer", () => {
                 occurredAt: "2026-12-17T10:30:00.000Z",
                 version: 1,
                 payload: {
-                    title: "Learn TypeScript"
+                    title: "Learn TypeScript",
+                    estimatedDurationSeconds: null
                 }
             });
+        });
+
+        it("restores old task.created events without an estimate", () => {
+            const restored = deserializeDomainEvent({
+                eventId: "event-old",
+                eventType: "task.created",
+                aggregateId: "task-001",
+                occurredAt: "2026-12-17T10:30:00.000Z",
+                version: 1,
+                payload: {
+                    title: "Old task"
+                }
+            });
+
+            expect(restored).toBeInstanceOf(TaskCreatedEvent);
+            expect(
+                (restored as TaskCreatedEvent).estimatedDurationSeconds
+            ).toBeNull();
+        });
+
+        it("restores old task.updated events without an estimate", () => {
+            const restored = deserializeDomainEvent({
+                eventId: "event-old",
+                eventType: "task.updated",
+                aggregateId: "task-001",
+                occurredAt: "2026-12-17T10:30:00.000Z",
+                version: 1,
+                payload: {
+                    title: "Old task",
+                    description: "",
+                    status: "todo"
+                }
+            });
+
+            expect(restored).toBeInstanceOf(TaskUpdatedEvent);
+            expect(
+                (restored as TaskUpdatedEvent).estimatedDurationSeconds
+            ).toBeNull();
+        });
+
+        it("rejects invalid estimated duration in task events", () => {
+            expect(() => deserializeDomainEvent({
+                eventId: "event-invalid",
+                eventType: "task.created",
+                aggregateId: "task-001",
+                occurredAt: "2026-12-17T10:30:00.000Z",
+                version: 1,
+                payload: {
+                    title: "Task",
+                    estimatedDurationSeconds: -100
+                }
+            })).toThrow(
+                "Invalid domain event: payload.estimatedDurationSeconds must be null or a positive safe integer"
+            );
         });
 
         it("should serialize undefined project description as null", () => {

@@ -9,6 +9,7 @@ interface TaskUpdatedProps extends DomainEventProps {
     readonly title: string;
     readonly description: string;
     readonly status: TaskStatus;
+    readonly estimatedDurationSeconds?: number | null;
 }
 
 export class TaskUpdatedEvent extends DomainEvent {
@@ -17,6 +18,7 @@ export class TaskUpdatedEvent extends DomainEvent {
     readonly title: string;
     readonly description: string;
     readonly status: TaskStatus;
+    readonly estimatedDurationSeconds: number | null;
 
     constructor(props: TaskUpdatedProps) {
         super(props);
@@ -24,5 +26,7 @@ export class TaskUpdatedEvent extends DomainEvent {
         this.title = props.title;
         this.description = props.description;
         this.status = props.status;
+        this.estimatedDurationSeconds =
+            props.estimatedDurationSeconds ?? null;
     }
 }

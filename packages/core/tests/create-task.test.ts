@@ -105,6 +105,49 @@ describe("CreateTask", () => {
         expect(await repository.findById(task.id)).toBe(task);
     });
 
+    it("creates a task with an estimated duration", async () => {
+        const { useCase } = setup();
+
+        const task = await useCase.execute({
+            title: "Build backend",
+            estimatedDurationSeconds: 14400
+        });
+
+        expect(task.estimatedDurationSeconds).toBe(14400);
+    });
+
+    it("creates a task without an estimated duration by default", async () => {
+        const { useCase } = setup();
+
+        const task = await useCase.execute({
+            title: "Unplanned task"
+        });
+
+        expect(task.estimatedDurationSeconds).toBeNull();
+    });
+
+    it("rejects zero estimated duration", async () => {
+        const { useCase } = setup();
+
+        await expect(
+            useCase.execute({
+                title: "Invalid task",
+                estimatedDurationSeconds: 0
+            })
+        ).rejects.toThrow("Task estimated duration must be a positive safe integer");
+    });
+
+    it("rejects negative estimated duration", async () => {
+        const { useCase } = setup();
+
+        await expect(
+            useCase.execute({
+                title: "Invalid task",
+                estimatedDurationSeconds: -100
+            })
+        ).rejects.toThrow("Task estimated duration must be a positive safe integer");
+    });
+
     it("does not save a task when repository saving fails", async () => {
         const { useCase, repository } = setup();
 

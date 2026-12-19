@@ -8,6 +8,7 @@ interface SerializedTask {
     title: string;
     description: string;
     status: TaskStatus;
+    estimatedDurationSeconds: number | null;
     createdAt: string;
     updatedAt: string;
 }
@@ -52,6 +53,7 @@ export function serializeTask(task: Task): string {
         title: task.title,
         description: task.description,
         status: task.status,
+        estimatedDurationSeconds: task.estimatedDurationSeconds,
         createdAt: task.createdAt.toISOString(),
         updatedAt: task.updatedAt.toISOString()
     };
@@ -75,11 +77,28 @@ export function deserializeTask(json: string): Task {
         throw new Error("Invalid task data");
     }
 
+    const estimatedDurationSeconds =
+        data.estimatedDurationSeconds === undefined
+            ? null
+            : data.estimatedDurationSeconds;
+
+    if (
+        estimatedDurationSeconds !== null &&
+        (
+            typeof estimatedDurationSeconds !== "number" ||
+            !Number.isSafeInteger(estimatedDurationSeconds) ||
+            estimatedDurationSeconds <= 0
+        )
+    ) {
+        throw new Error("Invalid task estimated duration");
+    }
+
     return new Task({
         id: toEntityId(data.id),
         title: data.title,
         description: data.description,
         status: data.status,
+        estimatedDurationSeconds,
         createdAt: parseDate(data.createdAt),
         updatedAt: parseDate(data.updatedAt)
     });

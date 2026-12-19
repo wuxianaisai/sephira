@@ -28,6 +28,7 @@ export interface UpdateTaskInput {
     title?: string;
     description?: string;
     status?: TaskStatus;
+    estimatedDurationSeconds?: number | null;
 }
 
 export class UpdateTask {
@@ -56,9 +57,23 @@ export class UpdateTask {
         }
 
         if (
+            input.estimatedDurationSeconds !== undefined &&
+            input.estimatedDurationSeconds !== null &&
+            (
+                !Number.isSafeInteger(input.estimatedDurationSeconds) ||
+                input.estimatedDurationSeconds <= 0
+            )
+        ) {
+            throw new ValidationError(
+                "Task estimated duration must be a positive safe integer"
+            );
+        }
+
+        if (
             input.title === undefined &&
             input.description === undefined &&
-            input.status === undefined
+            input.status === undefined &&
+            input.estimatedDurationSeconds === undefined
         ) {
             throw new ValidationError(
                 "At least one field must be provided"
@@ -95,6 +110,13 @@ export class UpdateTask {
                 task = task.changeStatus(input.status, now);
             }
 
+            if (input.estimatedDurationSeconds !== undefined) {
+                task = task.updateEstimatedDuration(
+                    input.estimatedDurationSeconds,
+                    now
+                );
+            }
+
             await this.taskRepository.save(task);
 
             if (this.outboxRepository) {
@@ -104,7 +126,9 @@ export class UpdateTask {
                     occurredAt: task.updatedAt,
                     title: task.title,
                     description: task.description,
-                    status: task.status
+                    status: task.status,
+                    estimatedDurationSeconds:
+                        task.estimatedDurationSeconds
                 });
 
                 await this.outboxRepository.enqueue(

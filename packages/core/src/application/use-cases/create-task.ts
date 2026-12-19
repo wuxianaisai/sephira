@@ -17,6 +17,7 @@ import {
 export interface CreateTaskInput {
     title: string;
     description?: string;
+    estimatedDurationSeconds?: number | null;
 }
 
 export class CreateTask {
@@ -38,6 +39,7 @@ export class CreateTask {
             id: this.idGenerator.generate(),
             title: input.title,
             description: input.description,
+            estimatedDurationSeconds: input.estimatedDurationSeconds,
             createdAt: now,
             updatedAt: now
         });
@@ -50,7 +52,9 @@ export class CreateTask {
                     eventId: this.idGenerator.generate(),
                     aggregateId: task.id,
                     occurredAt: now,
-                    title: task.title
+                    title: task.title,
+                    estimatedDurationSeconds:
+                        task.estimatedDurationSeconds
                 });
 
                 await this.outboxRepository.enqueue(

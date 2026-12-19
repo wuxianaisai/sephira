@@ -12,6 +12,7 @@ describe("Task serializer", () => {
         title: "Build Sephira",
         description: "Implement SQLite storage",
         status: "in_progress",
+        estimatedDurationSeconds: 7200,
         createdAt: new Date("2026-12-15T10:00:00.000Z"),
         updatedAt: new Date("2026-12-15T12:00:00.000Z")
     });
@@ -25,8 +26,64 @@ describe("Task serializer", () => {
         expect(data.title).toBe("Build Sephira");
         expect(data.description).toBe("Implement SQLite storage");
         expect(data.status).toBe("in_progress");
+        expect(data.estimatedDurationSeconds).toBe(7200);
     });
 
+    it("serializes an unset estimate as null", () => {
+        const taskWithoutEstimate = new Task({
+            id: toEntityId("task-2"),
+            title: "Task without estimate",
+            createdAt: new Date("2026-12-15T10:00:00.000Z"),
+            updatedAt: new Date("2026-12-15T10:00:00.000Z")
+        });
+
+        const data = JSON.parse(serializeTask(taskWithoutEstimate));
+
+        expect(data.estimatedDurationSeconds).toBeNull();
+    });
+
+    it("restores a task from JSON", () => {
+        const restored = deserializeTask(serializeTask(task));
+
+        expect(restored).toBeInstanceOf(Task);
+        expect(restored.id).toBe(task.id);
+        expect(restored.title).toBe(task.title);
+        expect(restored.description).toBe(task.description);
+        expect(restored.status).toBe(task.status);
+        expect(restored.estimatedDurationSeconds).toBe(7200);
+        expect(restored.createdAt).toEqual(task.createdAt);
+        expect(restored.updatedAt).toEqual(task.updatedAt);
+    });
+
+    it("restores old task JSON without an estimate", () => {
+        const oldData = {
+            id: "task-old",
+            type: "task",
+            title: "Old task",
+            description: "",
+            status: "todo",
+            createdAt: "2026-12-15T10:00:00.000Z",
+            updatedAt: "2026-12-15T10:00:00.000Z"
+        };
+
+        const restored = deserializeTask(JSON.stringify(oldData));
+
+        expect(restored.id).toBe("task-old");
+        expect(restored.estimatedDurationSeconds).toBeNull();
+    });
+
+    it("preserves task behavior after restoration", () => {
+        const restored = deserializeTask(serializeTask(task));
+
+        const renamed = restored.rename(
+            "Build a better Sephira",
+            new Date("2026-12-15T13:00:00.000Z")
+        );
+
+        expect(renamed.title).toBe("Build a better Sephira");
+        expect(renamed.estimatedDurationSeconds).toBe(7200);
+        expect(restored.title).toBe("Build Sephira");
+    });
 
     it("rejects malformed JSON", () => {
         expect(() => deserializeTask("{invalid"))
@@ -51,64 +108,53 @@ describe("Task serializer", () => {
             .toThrow("Task title cannot be empty");
     });
 
-
-    it("restores a task from JSON", () => {
-        const restored = deserializeTask(serializeTask(task));
-
-        expect(restored).toBeInstanceOf(Task);
-        expect(restored.id).toBe(task.id);
-        expect(restored.title).toBe(task.title);
-        expect(restored.description).toBe(task.description);
-        expect(restored.status).toBe(task.status);
-        expect(restored.createdAt).toEqual(task.createdAt);
-        expect(restored.updatedAt).toEqual(task.updatedAt);
-    });
-
-    it("preserves task behavior after restoration", () => {
-        const restored = deserializeTask(serializeTask(task));
-
-        const renamed = restored.rename(
-            "Build a better Sephira",
-            new Date("2026-12-15T13:00:00.000Z")
-        );
-
-        expect(renamed.title).toBe("Build a better Sephira");
-        expect(restored.title).toBe("Build Sephira");
-    });
-
     it("rejects invalid task data", () => {
-        expect(() => deserializeTask("{}")).toThrow("Invalid task data");
+        expect(() => deserializeTask("{}"))
+            .toThrow("Invalid task data");
     });
 
     it("rejects an invalid task status", () => {
-        const invalidData = JSON.stringify({
-            id: "task-1",
-            type: "task",
-            title: "Test",
-            description: "",
-            status: "unknown",
-            createdAt: "2026-12-15T10:00:00.000Z",
-            updatedAt: "2026-12-15T10:00:00.000Z"
-        });
+        const data = JSON.parse(serializeTask(task));
 
-        expect(() => deserializeTask(invalidData)).toThrow(
-            "Invalid task data"
-        );
+        data.status = "unknown";
+
+        expect(() => deserializeTask(JSON.stringify(data)))
+            .toThrow("Invalid task data");
     });
 
     it("rejects invalid dates", () => {
-        const invalidData = JSON.stringify({
-            id: "task-1",
-            type: "task",
-            title: "Test",
-            description: "",
-            status: "todo",
-            createdAt: "invalid-date",
-            updatedAt: "2026-12-15T10:00:00.000Z"
-        });
+        const data = JSON.parse(serializeTask(task));
 
-        expect(() => deserializeTask(invalidData)).toThrow(
-            "Invalid task dates"
-        );
+        data.createdAt = "invalid-date";
+
+        expect(() => deserializeTask(JSON.stringify(data)))
+            .toThrow("Invalid task dates");
+    });
+
+    it("rejects zero estimated duration", () => {
+        const data = JSON.parse(serializeTask(task));
+
+        data.estimatedDurationSeconds = 0;
+
+        expect(() => deserializeTask(JSON.stringify(data)))
+            .toThrow("Invalid task estimated duration");
+    });
+
+    it("rejects negative estimated duration", () => {
+        const data = JSON.parse(serializeTask(task));
+
+        data.estimatedDurationSeconds = -100;
+
+        expect(() => deserializeTask(JSON.stringify(data)))
+            .toThrow("Invalid task estimated duration");
+    });
+
+    it("rejects fractional estimated duration", () => {
+        const data = JSON.parse(serializeTask(task));
+
+        data.estimatedDurationSeconds = 1.5;
+
+        expect(() => deserializeTask(JSON.stringify(data)))
+            .toThrow("Invalid task estimated duration");
     });
 });

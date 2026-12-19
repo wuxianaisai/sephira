@@ -32,6 +32,7 @@ interface TaskRecord {
     title: string
     description: string
     status: TaskStatus
+    estimatedDurationSeconds: number | null
     createdAt: Date
     updatedAt: Date
 }
@@ -47,6 +48,7 @@ interface FocusSessionRecord {
 interface CreateTaskInput {
     title: string
     description?: string
+    estimatedDurationSeconds?: number | null
 }
 
 interface UpdateTaskStatusInput {
@@ -71,6 +73,7 @@ function toTaskDto(task: TaskRecord) {
         title: task.title,
         description: task.description,
         status: task.status,
+        estimatedDurationSeconds: task.estimatedDurationSeconds,
         createdAt: task.createdAt.toISOString(),
         updatedAt: task.updatedAt.toISOString(),
     }
@@ -111,6 +114,26 @@ function parseTaskId(value: unknown): EntityId {
     return toEntityId(input.id.trim())
 }
 
+function parseEstimatedDurationSeconds(
+    value: unknown,
+): number | null {
+    if (value === undefined || value === null) {
+        return null
+    }
+
+    if (
+        typeof value !== 'number' ||
+        !Number.isSafeInteger(value) ||
+        value <= 0
+    ) {
+        throw new Error(
+            'Estimated duration must be null or a positive safe integer',
+        )
+    }
+
+    return value
+}
+
 function parseCreateTaskInput(value: unknown): CreateTaskInput {
     const input = parseObject(value)
 
@@ -133,6 +156,9 @@ function parseCreateTaskInput(value: unknown): CreateTaskInput {
         description: typeof input.description === 'string'
             ? input.description.trim()
             : undefined,
+        estimatedDurationSeconds: parseEstimatedDurationSeconds(
+            input.estimatedDurationSeconds,
+        ),
     }
 }
 

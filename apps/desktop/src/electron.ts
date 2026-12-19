@@ -5,6 +5,7 @@ export interface TaskDTO {
     title: string
     description: string
     status: TaskStatus
+    estimatedDurationSeconds: number | null
     createdAt: string
     updatedAt: string
 }
@@ -12,6 +13,7 @@ export interface TaskDTO {
 export interface CreateTaskInput {
     title: string
     description?: string
+    estimatedDurationSeconds?: number | null
 }
 
 export interface UpdateTaskStatusInput {

@@ -227,7 +227,8 @@ describe("UpdateTask", () => {
         expect(event.payload).toEqual({
             title: "Updated task",
             description: "Updated description",
-            status: "in_progress"
+            status: "in_progress",
+            estimatedDurationSeconds: null
         });
     });
 
