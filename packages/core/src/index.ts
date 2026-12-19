@@ -193,3 +193,25 @@ export type {
   OutboxMessage,
   RecordOutboxFailureInput
 } from "./application/ports/outbox-repository.js";
+
+export { FocusSession } from "./domain/entities/focus-session.js";
+
+export type {
+    FocusSessionProps
+} from "./domain/entities/focus-session.js";
+
+export type {
+    FocusSessionRepository
+} from "./application/ports/focus-session-repository.js";
+
+export {
+    CreateFocusSession
+} from "./application/use-cases/create-focus-session.js";
+
+export type {
+    CreateFocusSessionInput
+} from "./application/use-cases/create-focus-session.js";
+
+export {
+    ListFocusSessions
+} from "./application/use-cases/list-focus-sessions.js";

@@ -21,6 +21,9 @@ import { createDeleteRelationUseCase } from "../factories/delete-relation-use-ca
 import { createGetRelationUseCase } from "../factories/get-relation-use-case.js";
 import { createListRelationsUseCase } from "../factories/list-relations-use-case.js";
 
+import { createFocusSessionUseCase } from "../factories/create-focus-session-use-case.js";
+import { createListFocusSessionsUseCase } from "../factories/list-focus-sessions-use-case.js";
+
 export function createSephiraApplication(
     databaseManager: NodeSqliteDatabaseManager,
     eventBus: EventBus = new InMemoryEventBus()
@@ -49,6 +52,11 @@ export function createSephiraApplication(
             delete: createDeleteRelationUseCase(databaseManager),
             get: createGetRelationUseCase(databaseManager),
             list: createListRelationsUseCase(databaseManager)
+        },
+
+        focusSessions: {
+            create: createFocusSessionUseCase(databaseManager),
+            list: createListFocusSessionsUseCase(databaseManager)
         }
     };
 }

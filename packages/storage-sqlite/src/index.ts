@@ -39,3 +39,15 @@ export {
   SqliteOutboxRepository,
   createSqliteOutboxRepository
 } from "./repositories/sqlite-outbox-repository.js";
+
+export { focusSessionsMigration } from "./migrations/focus-sessions-migration.js";
+
+export {
+  SqliteFocusSessionRepository,
+  createSqliteFocusSessionRepository
+} from "./repositories/sqlite-focus-session-repository.js";
+
+export {
+  serializeFocusSession,
+  deserializeFocusSession
+} from "./serializers/focus-session-serializer.js";

@@ -30,3 +30,6 @@ export type {
 export { OutboxWorker } from "./events/outbox-worker.js";
 
 export type { OutboxWorkerOptions } from "./events/outbox-worker.js";
+
+export { createFocusSessionUseCase } from "./factories/create-focus-session-use-case.js";
+export { createListFocusSessionsUseCase } from "./factories/list-focus-sessions-use-case.js";

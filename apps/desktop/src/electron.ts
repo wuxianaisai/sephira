@@ -23,6 +23,21 @@ export interface DeleteTaskInput {
     id: string
 }
 
+export interface FocusSessionDTO {
+    id: string
+    taskId: string | null
+    startedAt: string
+    endedAt: string
+    durationSeconds: number
+}
+
+export interface CreateFocusSessionInput {
+    taskId?: string | null
+    startedAt: string
+    endedAt: string
+    durationSeconds: number
+}
+
 export interface SephiraAPI {
     getAppVersion(): Promise<string>
 
@@ -35,6 +50,12 @@ export interface SephiraAPI {
     ): Promise<TaskDTO>
 
     deleteTask(input: DeleteTaskInput): Promise<void>
+
+    listFocusSessions(): Promise<FocusSessionDTO[]>
+
+    createFocusSession(
+        input: CreateFocusSessionInput,
+    ): Promise<FocusSessionDTO>
 }
 
 declare global {

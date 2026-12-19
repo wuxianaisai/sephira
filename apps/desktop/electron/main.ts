@@ -36,6 +36,14 @@ interface TaskRecord {
     updatedAt: Date
 }
 
+interface FocusSessionRecord {
+    id: string
+    taskId: string | null
+    startedAt: Date
+    endedAt: Date
+    durationSeconds: number
+}
+
 interface CreateTaskInput {
     title: string
     description?: string
@@ -50,6 +58,13 @@ interface DeleteTaskInput {
     id: EntityId
 }
 
+interface CreateFocusSessionInput {
+    taskId?: EntityId | null
+    startedAt: Date
+    endedAt: Date
+    durationSeconds: number
+}
+
 function toTaskDto(task: TaskRecord) {
     return {
         id: task.id,
@@ -61,8 +76,22 @@ function toTaskDto(task: TaskRecord) {
     }
 }
 
+function toFocusSessionDto(session: FocusSessionRecord) {
+    return {
+        id: session.id,
+        taskId: session.taskId,
+        startedAt: session.startedAt.toISOString(),
+        endedAt: session.endedAt.toISOString(),
+        durationSeconds: session.durationSeconds,
+    }
+}
+
 function parseObject(value: unknown): Record<string, unknown> {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    if (
+        typeof value !== 'object' ||
+        value === null ||
+        Array.isArray(value)
+    ) {
         throw new Error('Invalid input')
     }
 
@@ -134,6 +163,59 @@ function parseDeleteTaskInput(value: unknown): DeleteTaskInput {
     }
 }
 
+function parseIsoDate(value: unknown, fieldName: string): Date {
+    if (typeof value !== 'string') {
+        throw new Error(`${fieldName} must be an ISO date string`)
+    }
+
+    const date = new Date(value)
+
+    if (
+        Number.isNaN(date.getTime()) ||
+        date.toISOString() !== value
+    ) {
+        throw new Error(`${fieldName} is invalid`)
+    }
+
+    return date
+}
+
+function parseCreateFocusSessionInput(
+    value: unknown,
+): CreateFocusSessionInput {
+    const input = parseObject(value)
+
+    let taskId: EntityId | null | undefined
+
+    if (input.taskId === null) {
+        taskId = null
+    } else if (input.taskId !== undefined) {
+        if (
+            typeof input.taskId !== 'string' ||
+            input.taskId.trim().length === 0
+        ) {
+            throw new Error('Task ID must be a non-empty string or null')
+        }
+
+        taskId = toEntityId(input.taskId.trim())
+    }
+
+    if (
+        typeof input.durationSeconds !== 'number' ||
+        !Number.isSafeInteger(input.durationSeconds) ||
+        input.durationSeconds <= 0
+    ) {
+        throw new Error('Focus session duration must be a positive integer')
+    }
+
+    return {
+        taskId,
+        startedAt: parseIsoDate(input.startedAt, 'startedAt'),
+        endedAt: parseIsoDate(input.endedAt, 'endedAt'),
+        durationSeconds: input.durationSeconds,
+    }
+}
+
 function registerIpcHandlers(): void {
     ipcMain.handle('app:get-version', () => {
         return app.getVersion()
@@ -177,6 +259,25 @@ function registerIpcHandlers(): void {
             const input = parseDeleteTaskInput(value)
 
             await sephira.application.tasks.delete.execute(input)
+        },
+    )
+
+    ipcMain.handle('focus-sessions:list', async () => {
+        const sessions = await sephira.application.focusSessions.list.execute()
+
+        return sessions.map((session) => toFocusSessionDto(session))
+    })
+
+    ipcMain.handle(
+        'focus-sessions:create',
+        async (_event, value: unknown) => {
+            const input = parseCreateFocusSessionInput(value)
+
+            const session = await sephira.application.focusSessions.create.execute(
+                input,
+            )
+
+            return toFocusSessionDto(session)
         },
     )
 }

@@ -4,6 +4,7 @@ import {
 } from 'electron'
 
 import type {
+    CreateFocusSessionInput,
     CreateTaskInput,
     DeleteTaskInput,
     SephiraAPI,
@@ -29,6 +30,14 @@ const sephiraAPI: SephiraAPI = {
 
     deleteTask: (input: DeleteTaskInput) => {
         return ipcRenderer.invoke('tasks:delete', input)
+    },
+
+    listFocusSessions: () => {
+        return ipcRenderer.invoke('focus-sessions:list')
+    },
+
+    createFocusSession: (input: CreateFocusSessionInput) => {
+        return ipcRenderer.invoke('focus-sessions:create', input)
     },
 }
 
