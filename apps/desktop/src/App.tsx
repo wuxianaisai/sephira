@@ -41,6 +41,12 @@ function App() {
     const [estimatedHours, setEstimatedHours] = useState('')
     const [estimatedMinutes, setEstimatedMinutes] = useState('')
 
+    const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
+    const [editTitle, setEditTitle] = useState('')
+    const [editDescription, setEditDescription] = useState('')
+    const [editEstimatedHours, setEditEstimatedHours] = useState('')
+    const [editEstimatedMinutes, setEditEstimatedMinutes] = useState('')
+
     const [appVersion, setAppVersion] = useState('')
     const [currentPage, setCurrentPage] = useState<AppPage>('tasks')
     const [focusTaskId, setFocusTaskId] = useState<string | null>(null)
@@ -146,6 +152,106 @@ function App() {
         }
     }
 
+    function startEditingTask(task: TaskDTO): void {
+        const estimate = task.estimatedDurationSeconds ?? 0
+
+        setEditingTaskId(task.id)
+        setEditTitle(task.title)
+        setEditDescription(task.description)
+        setEditEstimatedHours(
+            estimate > 0 ? String(Math.floor(estimate / 3600)) : '',
+        )
+        setEditEstimatedMinutes(
+            estimate > 0
+                ? String(Math.floor((estimate % 3600) / 60))
+                : '',
+        )
+        setError('')
+    }
+
+    function cancelEditingTask(): void {
+        setEditingTaskId(null)
+        setEditTitle('')
+        setEditDescription('')
+        setEditEstimatedHours('')
+        setEditEstimatedMinutes('')
+    }
+
+    async function handleEditTask(
+        event: FormEvent<HTMLFormElement>,
+        taskId: string,
+    ): Promise<void> {
+        event.preventDefault()
+
+        if (processingTaskId !== null) {
+            return
+        }
+
+        const normalizedTitle = editTitle.trim()
+
+        if (!normalizedTitle) {
+            setError('Название задачи не может быть пустым.')
+            return
+        }
+
+        const hours = editEstimatedHours.trim() === ''
+            ? 0
+            : Number(editEstimatedHours)
+
+        const minutes = editEstimatedMinutes.trim() === ''
+            ? 0
+            : Number(editEstimatedMinutes)
+
+        if (
+            !Number.isSafeInteger(hours) ||
+            hours < 0 ||
+            !Number.isSafeInteger(minutes) ||
+            minutes < 0 ||
+            minutes > 59
+        ) {
+            setError('Проверь плановое время задачи.')
+            return
+        }
+
+        const estimatedDurationSeconds = hours * 3600 + minutes * 60
+
+        if (!Number.isSafeInteger(estimatedDurationSeconds)) {
+            setError('Указано слишком большое плановое время.')
+            return
+        }
+
+        setProcessingTaskId(taskId)
+        setError('')
+
+        try {
+            const updatedTask = await window.sephira.updateTask({
+                id: taskId,
+                title: normalizedTitle,
+                description: editDescription.trim(),
+                estimatedDurationSeconds:
+                    estimatedDurationSeconds > 0
+                        ? estimatedDurationSeconds
+                        : null,
+            })
+
+            setTasks((currentTasks) =>
+                currentTasks.map((task) =>
+                    task.id === updatedTask.id ? updatedTask : task,
+                ),
+            )
+
+            cancelEditingTask()
+        } catch (caughtError) {
+            setError(
+                caughtError instanceof Error
+                    ? caughtError.message
+                    : 'Не удалось сохранить изменения задачи',
+            )
+        } finally {
+            setProcessingTaskId(null)
+        }
+    }
+
     async function handleUpdateTaskStatus(
         taskId: string,
         status: TaskStatus,
@@ -195,6 +301,10 @@ function App() {
             setTasks((currentTasks) =>
                 currentTasks.filter((task) => task.id !== taskId),
             )
+
+            if (editingTaskId === taskId) {
+                cancelEditingTask()
+            }
         } catch (caughtError) {
             setError(
                 caughtError instanceof Error
@@ -500,6 +610,7 @@ function App() {
                                     {tasks.map((task) => {
                                         const isProcessing = processingTaskId === task.id
                                         const isAnyTaskProcessing = processingTaskId !== null
+                                        const isEditing = editingTaskId === task.id
 
                                         const actualSeconds = focusSessions
                                             .filter((session) => session.taskId === task.id)
@@ -540,7 +651,7 @@ function App() {
 
                                         return (
                                             <article
-                                                className="task-card"
+                                                className={`task-card ${isEditing ? 'task-card-editing' : ''}`}
                                                 key={task.id}
                                             >
                                                 <div className="task-status-mark">
@@ -552,113 +663,227 @@ function App() {
                                                 </div>
 
                                                 <div className="task-content">
-                                                    <strong>{task.title}</strong>
+                                                    {isEditing ? (
+                                                        <form
+                                                            className="edit-task-form"
+                                                            onSubmit={(event) => {
+                                                                void handleEditTask(event, task.id)
+                                                            }}
+                                                        >
+                                                            <input
+                                                                className="edit-task-title"
+                                                                value={editTitle}
+                                                                onChange={(event) => {
+                                                                    setEditTitle(event.target.value)
+                                                                }}
+                                                                placeholder="Название задачи"
+                                                                maxLength={200}
+                                                                autoFocus
+                                                            />
 
-                                                    {task.description && (
-                                                        <p>{task.description}</p>
-                                                    )}
+                                                            <textarea
+                                                                className="edit-task-description"
+                                                                value={editDescription}
+                                                                onChange={(event) => {
+                                                                    setEditDescription(event.target.value)
+                                                                }}
+                                                                placeholder="Описание задачи"
+                                                                maxLength={2000}
+                                                                rows={3}
+                                                            />
 
-                                                    <div className="task-time-info">
-                                                        {plannedSeconds !== null && (
-                                                            <div className="task-time-row">
-                                                                <span>План</span>
-                                                                <strong>
-                                                                    {formatDuration(plannedSeconds)}
-                                                                </strong>
-                                                            </div>
-                                                        )}
+                                                            <div className="task-estimate-fields edit-task-estimate">
+                                                                <span>Плановое время</span>
 
-                                                        {(actualSeconds > 0 || task.status === 'completed') && (
-                                                            <div className="task-time-row">
-                                                                <span>Фактически затрачено</span>
-                                                                <strong>
-                                                                    {formatDuration(actualSeconds)}
-                                                                </strong>
-                                                            </div>
-                                                        )}
-
-                                                        {remainingSeconds !== null && (
-                                                            <div className="task-time-row">
-                                                                <span>Осталось</span>
-                                                                <strong>
-                                                                    {formatDuration(remainingSeconds)}
-                                                                </strong>
-                                                            </div>
-                                                        )}
-
-                                                        {progressPercent !== null && (
-                                                            <div className="task-progress">
-                                                                <div className="task-progress-track">
-                                                                    <div
-                                                                        className="task-progress-value"
-                                                                        style={{
-                                                                            width: `${progressPercent}%`,
+                                                                <label>
+                                                                    <input
+                                                                        type="number"
+                                                                        min="0"
+                                                                        step="1"
+                                                                        value={editEstimatedHours}
+                                                                        onChange={(event) => {
+                                                                            setEditEstimatedHours(event.target.value)
                                                                         }}
+                                                                        placeholder="0"
                                                                     />
-                                                                </div>
+                                                                    <span>ч</span>
+                                                                </label>
 
-                                                                <span>{progressPercent}%</span>
+                                                                <label>
+                                                                    <input
+                                                                        type="number"
+                                                                        min="0"
+                                                                        max="59"
+                                                                        step="1"
+                                                                        value={editEstimatedMinutes}
+                                                                        onChange={(event) => {
+                                                                            setEditEstimatedMinutes(event.target.value)
+                                                                        }}
+                                                                        placeholder="0"
+                                                                    />
+                                                                    <span>мин</span>
+                                                                </label>
+
+                                                                <span className="edit-task-hint">
+                                                                    Оставь оба поля пустыми, чтобы убрать план.
+                                                                </span>
                                                             </div>
-                                                        )}
-                                                    </div>
 
-                                                    <span className="task-created">
-                                                        Создана: {new Intl.DateTimeFormat(
-                                                            'ru-RU',
-                                                            {
-                                                                day: 'numeric',
-                                                                month: 'short',
-                                                                year: 'numeric',
-                                                            },
-                                                        ).format(new Date(task.createdAt))}
-                                                    </span>
+                                                            <div className="edit-task-actions">
+                                                                <button
+                                                                    className="task-action-button"
+                                                                    type="submit"
+                                                                    disabled={
+                                                                        isProcessing ||
+                                                                        !editTitle.trim()
+                                                                    }
+                                                                >
+                                                                    {isProcessing ? 'Сохранение...' : 'Сохранить'}
+                                                                </button>
+
+                                                                <button
+                                                                    className="task-delete-button edit-cancel-button"
+                                                                    type="button"
+                                                                    disabled={isProcessing}
+                                                                    onClick={cancelEditingTask}
+                                                                >
+                                                                    Отмена
+                                                                </button>
+                                                            </div>
+                                                        </form>
+                                                    ) : (
+                                                        <>
+                                                            <strong>{task.title}</strong>
+
+                                                            {task.description && (
+                                                                <p>{task.description}</p>
+                                                            )}
+
+                                                            <div className="task-time-info">
+                                                                {plannedSeconds !== null && (
+                                                                    <div className="task-time-row">
+                                                                        <span>План</span>
+                                                                        <strong>
+                                                                            {formatDuration(plannedSeconds)}
+                                                                        </strong>
+                                                                    </div>
+                                                                )}
+
+                                                                {(actualSeconds > 0 || task.status === 'completed') && (
+                                                                    <div className="task-time-row">
+                                                                        <span>Фактически затрачено</span>
+                                                                        <strong>
+                                                                            {formatDuration(actualSeconds)}
+                                                                        </strong>
+                                                                    </div>
+                                                                )}
+
+                                                                {remainingSeconds !== null && (
+                                                                    <div className="task-time-row">
+                                                                        <span>Осталось</span>
+                                                                        <strong>
+                                                                            {formatDuration(remainingSeconds)}
+                                                                        </strong>
+                                                                    </div>
+                                                                )}
+
+                                                                {progressPercent !== null && (
+                                                                    <div className="task-progress">
+                                                                        <div className="task-progress-track">
+                                                                            <div
+                                                                                className="task-progress-value"
+                                                                                style={{
+                                                                                    width: `${progressPercent}%`,
+                                                                                }}
+                                                                            />
+                                                                        </div>
+
+                                                                        <span>{progressPercent}%</span>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+
+                                                            <span className="task-created">
+                                                                Создана: {new Intl.DateTimeFormat(
+                                                                    'ru-RU',
+                                                                    {
+                                                                        day: 'numeric',
+                                                                        month: 'short',
+                                                                        year: 'numeric',
+                                                                    },
+                                                                ).format(new Date(task.createdAt))}
+                                                            </span>
+                                                        </>
+                                                    )}
                                                 </div>
 
-                                                <span
-                                                    className={`task-status status-${task.status}`}
-                                                >
-                                                    {task.status === 'completed'
-                                                        ? 'Завершена'
-                                                        : task.status === 'in_progress'
-                                                            ? 'В процессе'
-                                                            : 'К выполнению'}
-                                                </span>
+                                                {!isEditing && (
+                                                    <>
+                                                        <span
+                                                            className={`task-status status-${task.status}`}
+                                                        >
+                                                            {task.status === 'completed'
+                                                                ? 'Завершена'
+                                                                : task.status === 'in_progress'
+                                                                    ? 'В процессе'
+                                                                    : 'К выполнению'}
+                                                        </span>
 
-                                                <div className="task-actions">
-                                                    <button
-                                                        className="task-action-button task-focus-button"
-                                                        type="button"
-                                                        disabled={isAnyTaskProcessing}
-                                                        onClick={() => openFocusForTask(task.id)}
-                                                    >
-                                                        ◷ Фокус
-                                                    </button>
+                                                        <div className="task-actions">
+                                                            <button
+                                                                className="task-action-button task-focus-button"
+                                                                type="button"
+                                                                disabled={isAnyTaskProcessing}
+                                                                onClick={() => openFocusForTask(task.id)}
+                                                            >
+                                                                ◷ Фокус
+                                                            </button>
 
-                                                    <button
-                                                        className="task-action-button"
-                                                        type="button"
-                                                        disabled={isAnyTaskProcessing}
-                                                        onClick={() => {
-                                                            void handleUpdateTaskStatus(
-                                                                task.id,
-                                                                nextStatus,
-                                                            )
-                                                        }}
-                                                    >
-                                                        {isProcessing ? '...' : actionLabel}
-                                                    </button>
+                                                            <button
+                                                                className="task-action-button"
+                                                                type="button"
+                                                                disabled={
+                                                                    isAnyTaskProcessing ||
+                                                                    editingTaskId !== null
+                                                                }
+                                                                onClick={() => startEditingTask(task)}
+                                                            >
+                                                                Изменить
+                                                            </button>
 
-                                                    <button
-                                                        className="task-delete-button"
-                                                        type="button"
-                                                        disabled={isAnyTaskProcessing}
-                                                        onClick={() => {
-                                                            void handleDeleteTask(task.id)
-                                                        }}
-                                                    >
-                                                        {isProcessing ? '...' : 'Удалить'}
-                                                    </button>
-                                                </div>
+                                                            <button
+                                                                className="task-action-button"
+                                                                type="button"
+                                                                disabled={
+                                                                    isAnyTaskProcessing ||
+                                                                    editingTaskId !== null
+                                                                }
+                                                                onClick={() => {
+                                                                    void handleUpdateTaskStatus(
+                                                                        task.id,
+                                                                        nextStatus,
+                                                                    )
+                                                                }}
+                                                            >
+                                                                {isProcessing ? '...' : actionLabel}
+                                                            </button>
+
+                                                            <button
+                                                                className="task-delete-button"
+                                                                type="button"
+                                                                disabled={
+                                                                    isAnyTaskProcessing ||
+                                                                    editingTaskId !== null
+                                                                }
+                                                                onClick={() => {
+                                                                    void handleDeleteTask(task.id)
+                                                                }}
+                                                            >
+                                                                {isProcessing ? '...' : 'Удалить'}
+                                                            </button>
+                                                        </div>
+                                                    </>
+                                                )}
                                             </article>
                                         )
                                     })}
