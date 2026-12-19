@@ -555,3 +555,270 @@
         flex-wrap: wrap;
     }
 }
+
+
+/* Task estimate */
+
+.estimate-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 5px 10px 2px;
+}
+
+.estimate-label {
+    color: #817b70;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.3px;
+}
+
+.estimate-inputs {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.estimate-input-wrapper {
+    width: 100px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 9px;
+    border: 1px solid #302c24;
+    border-radius: 3px;
+    background: #0c0c0b;
+    color: #a78b54;
+}
+
+.estimate-input-wrapper:focus-within {
+    border-color: #8c7449;
+}
+
+.estimate-input-wrapper input {
+    width: 100%;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: #e8e5df;
+    font-family: inherit;
+    font-size: 11px;
+}
+
+.estimate-input-wrapper input::-webkit-inner-spin-button,
+.estimate-input-wrapper input::-webkit-outer-spin-button {
+    margin: 0;
+    appearance: none;
+}
+
+.estimate-input-wrapper input::placeholder {
+    color: #68645e;
+}
+
+.estimate-input-wrapper span {
+    flex-shrink: 0;
+    color: #8c7955;
+    font-size: 10px;
+}
+
+.estimate-hint {
+    color: #68645e;
+    font-size: 10px;
+}
+
+.task-estimate {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 8px;
+    color: #c2a36a;
+    font-size: 10px;
+}
+
+.task-estimate span {
+    font-size: 12px;
+}
+
+/* Task actions */
+
+.task-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+}
+
+.task-action-button,
+.task-delete-button {
+    padding: 7px 10px;
+    border: 1px solid #51432c;
+    border-radius: 3px;
+    background: transparent;
+    color: #c2a36a;
+    font-family: inherit;
+    font-size: 10px;
+    cursor: pointer;
+    transition:
+        background 0.2s ease,
+        border-color 0.2s ease;
+}
+
+.task-action-button:hover:not(:disabled) {
+    border-color: #9d814c;
+    background: #211c13;
+}
+
+.task-delete-button {
+    border-color: #49302b;
+    color: #b98276;
+}
+
+.task-delete-button:hover:not(:disabled) {
+    border-color: #895044;
+    background: #211311;
+}
+
+.task-action-button:disabled,
+.task-delete-button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+@media (max-width: 650px) {
+    .estimate-inputs {
+        flex-wrap: wrap;
+    }
+
+    .estimate-hint {
+        width: 100%;
+    }
+
+    .task-actions {
+        width: 100%;
+    }
+
+    .task-action-button,
+    .task-delete-button {
+        flex: 1;
+    }
+}
+
+
+/* Task estimate */
+
+.task-estimate-fields {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 5px 10px;
+}
+
+.task-estimate-fields > span {
+    margin-right: 5px;
+    color: #858078;
+    font-size: 10px;
+}
+
+.task-estimate-fields label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: #a78b54;
+    font-size: 10px;
+}
+
+.task-estimate-fields input {
+    width: 58px;
+    height: 30px;
+    padding: 0 7px;
+    border: 1px solid #39342a;
+    border-radius: 3px;
+    outline: none;
+    background: #0c0c0b;
+    color: #e8e5df;
+    font-family: inherit;
+    font-size: 11px;
+}
+
+.task-estimate-fields input:focus {
+    border-color: #8c7449;
+}
+
+.task-estimate-fields input:disabled {
+    opacity: 0.55;
+}
+
+.task-estimate {
+    display: block;
+    margin-top: 7px;
+    color: #b69b69;
+    font-size: 10px;
+}
+
+/* Task actions */
+
+.task-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+}
+
+.task-action-button,
+.task-delete-button {
+    padding: 8px 11px;
+    border: 1px solid #51432c;
+    border-radius: 3px;
+    background: transparent;
+    color: #c4a66e;
+    font-family: inherit;
+    font-size: 10px;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.task-action-button:hover:not(:disabled) {
+    background: #211c13;
+}
+
+.task-delete-button {
+    border-color: #49312d;
+    color: #b77c70;
+}
+
+.task-delete-button:hover:not(:disabled) {
+    background: #211311;
+}
+
+.task-action-button:disabled,
+.task-delete-button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* Focus page integration */
+
+.focus-page-content {
+    max-width: 1280px;
+}
+
+/* Responsive task form */
+
+@media (max-width: 650px) {
+    .task-estimate-fields {
+        padding-left: 10px;
+    }
+
+    .task-actions {
+        width: 100%;
+        margin-left: 37px;
+    }
+
+    .task-action-button,
+    .task-delete-button {
+        flex: 1;
+    }
+}
