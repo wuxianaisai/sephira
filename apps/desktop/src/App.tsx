@@ -8,10 +8,11 @@ import type {
 } from './electron'
 
 import FocusPage from './features/focus/FocusPage'
+import TaskDetailsPage from './features/tasks/TaskDetailsPage'
 
 import './App.css'
 
-type AppPage = 'tasks' | 'focus'
+type AppPage = 'tasks' | 'focus' | 'task-details'
 
 function formatDuration(totalSeconds: number): string {
     const hours = Math.floor(totalSeconds / 3600)
@@ -50,6 +51,7 @@ function App() {
     const [appVersion, setAppVersion] = useState('')
     const [currentPage, setCurrentPage] = useState<AppPage>('tasks')
     const [focusTaskId, setFocusTaskId] = useState<string | null>(null)
+    const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
 
     const [isLoading, setIsLoading] = useState(true)
     const [isSubmitting, setIsSubmitting] = useState(false)
@@ -305,6 +307,11 @@ function App() {
             if (editingTaskId === taskId) {
                 cancelEditingTask()
             }
+
+            if (selectedTaskId === taskId) {
+                setSelectedTaskId(null)
+                setCurrentPage('tasks')
+            }
         } catch (caughtError) {
             setError(
                 caughtError instanceof Error
@@ -319,6 +326,11 @@ function App() {
     function openFocusForTask(taskId: string): void {
         setFocusTaskId(taskId)
         setCurrentPage('focus')
+    }
+
+    function openTaskDetails(taskId: string): void {
+        setSelectedTaskId(taskId)
+        setCurrentPage('task-details')
     }
 
     async function handleFocusBack(): Promise<void> {
@@ -336,6 +348,10 @@ function App() {
         setCurrentPage('tasks')
         setFocusTaskId(null)
     }
+
+    const selectedTask = tasks.find(
+        (task) => task.id === selectedTaskId,
+    )
 
     const completedCount = tasks.filter(
         (task) => task.status === 'completed',
@@ -361,7 +377,10 @@ function App() {
                     <button
                         className={`nav-item ${currentPage === 'tasks' ? 'active' : ''}`}
                         type="button"
-                        onClick={() => setCurrentPage('tasks')}
+                        onClick={() => {
+                            setSelectedTaskId(null)
+                            setCurrentPage('tasks')
+                        }}
                     >
                         <span className="nav-icon">◈</span>
                         <span>Мои задачи</span>
@@ -421,7 +440,11 @@ function App() {
                 <header className="topbar">
                     <div className="breadcrumb">
                         Workspace <span>/</span>
-                        {currentPage === 'tasks' ? 'Мои задачи' : 'Фокус'}
+                        {currentPage === 'focus'
+                            ? 'Фокус'
+                            : currentPage === 'task-details' && selectedTask
+                                ? selectedTask.title
+                                : 'Мои задачи'}
                     </div>
 
                     <div className="topbar-right">
@@ -443,6 +466,22 @@ function App() {
                             initialTaskId={focusTaskId}
                             onBack={() => {
                                 void handleFocusBack()
+                            }}
+                        />
+                    </div>
+                ) : currentPage === 'task-details' && selectedTask ? (
+                    <div className="page-content">
+                        <TaskDetailsPage
+                            task={selectedTask}
+                            sessions={focusSessions}
+                            onBack={() => {
+                                setSelectedTaskId(null)
+                                setCurrentPage('tasks')
+                            }}
+                            onFocus={() => openFocusForTask(selectedTask.id)}
+                            onEdit={() => {
+                                startEditingTask(selectedTask)
+                                setCurrentPage('tasks')
                             }}
                         />
                     </div>
@@ -753,7 +792,13 @@ function App() {
                                                         </form>
                                                     ) : (
                                                         <>
-                                                            <strong>{task.title}</strong>
+                                                            <button
+                                                                className="task-title-link"
+                                                                type="button"
+                                                                onClick={() => openTaskDetails(task.id)}
+                                                            >
+                                                                {task.title}
+                                                            </button>
 
                                                             {task.description && (
                                                                 <p>{task.description}</p>

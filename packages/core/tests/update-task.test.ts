@@ -131,6 +131,73 @@ describe("UpdateTask", () => {
         expect(task.status).toBe("todo");
     });
 
+    it("updates the task priority", async () => {
+        const { useCase, task } = setup();
+
+        const result = await useCase.execute({
+            id: task.id,
+            priority: "urgent"
+        });
+
+        expect(result.priority).toBe("urgent");
+        expect(task.priority).toBe("medium");
+    });
+
+    it("updates the task due date", async () => {
+        const { useCase, task } = setup();
+
+        const result = await useCase.execute({
+            id: task.id,
+            dueDate: "2026-12-25"
+        });
+
+        expect(result.dueDate).toBe("2026-12-25");
+        expect(task.dueDate).toBeNull();
+    });
+
+    it("clears the task due date", async () => {
+        const { useCase, task } = setup();
+
+        const taskWithDueDate = await useCase.execute({
+            id: task.id,
+            dueDate: "2026-12-25"
+        });
+
+        const result = await useCase.execute({
+            id: taskWithDueDate.id,
+            dueDate: null
+        });
+
+        expect(result.dueDate).toBeNull();
+    });
+
+    it("updates the estimated duration", async () => {
+        const { useCase, task } = setup();
+
+        const result = await useCase.execute({
+            id: task.id,
+            estimatedDurationSeconds: 14400
+        });
+
+        expect(result.estimatedDurationSeconds).toBe(14400);
+    });
+
+    it("clears the estimated duration", async () => {
+        const { useCase, task } = setup();
+
+        const taskWithEstimate = await useCase.execute({
+            id: task.id,
+            estimatedDurationSeconds: 14400
+        });
+
+        const result = await useCase.execute({
+            id: taskWithEstimate.id,
+            estimatedDurationSeconds: null
+        });
+
+        expect(result.estimatedDurationSeconds).toBeNull();
+    });
+
     it("updates multiple fields at once", async () => {
         const { useCase, task } = setup();
 
@@ -138,12 +205,18 @@ describe("UpdateTask", () => {
             id: task.id,
             title: "New title",
             description: "New description",
-            status: "completed"
+            status: "completed",
+            priority: "high",
+            dueDate: "2026-12-25",
+            estimatedDurationSeconds: 7200
         });
 
         expect(result.title).toBe("New title");
         expect(result.description).toBe("New description");
         expect(result.status).toBe("completed");
+        expect(result.priority).toBe("high");
+        expect(result.dueDate).toBe("2026-12-25");
+        expect(result.estimatedDurationSeconds).toBe(7200);
     });
 
     it("throws when the task does not exist", async () => {
@@ -211,7 +284,9 @@ describe("UpdateTask", () => {
             id: task.id,
             title: "Updated task",
             description: "Updated description",
-            status: "in_progress"
+            status: "in_progress",
+            priority: "high",
+            dueDate: "2026-12-25"
         });
 
         expect(result.title).toBe("Updated task");
@@ -228,7 +303,9 @@ describe("UpdateTask", () => {
             title: "Updated task",
             description: "Updated description",
             status: "in_progress",
-            estimatedDurationSeconds: null
+            estimatedDurationSeconds: null,
+            priority: "high",
+            dueDate: "2026-12-25"
         });
     });
 

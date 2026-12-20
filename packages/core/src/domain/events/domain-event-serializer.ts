@@ -15,13 +15,23 @@ import { ProjectDeletedEvent } from "./project-deleted.event.js";
 import { RelationCreatedEvent } from "./relation-created.event.js";
 import { RelationDeletedEvent } from "./relation-deleted.event.js";
 
-import type { TaskStatus } from "../entities/task.js";
+import type {
+    TaskPriority,
+    TaskStatus
+} from "../entities/task.js";
 import type { ProjectStatus } from "../entities/project.js";
 
 const TASK_STATUSES: readonly TaskStatus[] = [
     "todo",
     "in_progress",
     "completed"
+];
+
+const TASK_PRIORITIES: readonly TaskPriority[] = [
+    "low",
+    "medium",
+    "high",
+    "urgent"
 ];
 
 const PROJECT_STATUSES: readonly ProjectStatus[] = [
@@ -86,6 +96,19 @@ function assertTaskStatus(
     }
 }
 
+function assertTaskPriority(
+    value: unknown
+): asserts value is TaskPriority {
+    if (
+        typeof value !== "string" ||
+        !TASK_PRIORITIES.includes(value as TaskPriority)
+    ) {
+        throw new Error(
+            "Invalid domain event: payload.priority is invalid"
+        );
+    }
+}
+
 function assertProjectStatus(
     value: unknown
 ): asserts value is ProjectStatus {
@@ -112,6 +135,34 @@ function assertEstimatedDurationSeconds(
     ) {
         throw new Error(
             "Invalid domain event: payload.estimatedDurationSeconds must be null or a positive safe integer"
+        );
+    }
+}
+
+function assertDueDate(
+    value: unknown
+): asserts value is string | null {
+    if (value === null) {
+        return;
+    }
+
+    if (
+        typeof value !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(value)
+    ) {
+        throw new Error(
+            "Invalid domain event: payload.dueDate must be null or a valid YYYY-MM-DD date"
+        );
+    }
+
+    const date = new Date(`${value}T00:00:00.000Z`);
+
+    if (
+        !Number.isFinite(date.getTime()) ||
+        date.toISOString().slice(0, 10) !== value
+    ) {
+        throw new Error(
+            "Invalid domain event: payload.dueDate must be a valid calendar date"
         );
     }
 }
@@ -181,7 +232,9 @@ export function serializeDomainEvent(
     if (event instanceof TaskCreatedEvent) {
         return createEnvelope(event, {
             title: event.title,
-            estimatedDurationSeconds: event.estimatedDurationSeconds
+            estimatedDurationSeconds: event.estimatedDurationSeconds,
+            priority: event.priority,
+            dueDate: event.dueDate
         });
     }
 
@@ -190,7 +243,9 @@ export function serializeDomainEvent(
             title: event.title,
             description: event.description,
             status: event.status,
-            estimatedDurationSeconds: event.estimatedDurationSeconds
+            estimatedDurationSeconds: event.estimatedDurationSeconds,
+            priority: event.priority,
+            dueDate: event.dueDate
         });
     }
 
@@ -244,8 +299,8 @@ export function serializeDomainEvent(
 /**
  * Restores a concrete domain event from untrusted serialized data.
  *
- * Missing estimatedDurationSeconds is treated as null for compatibility
- * with previously persisted task events.
+ * Missing task fields are assigned their default values for compatibility
+ * with previously persisted events.
  */
 export function deserializeDomainEvent(
     input: unknown
@@ -286,14 +341,28 @@ export function deserializeDomainEvent(
                     ? null
                     : payload.estimatedDurationSeconds;
 
+            const priority =
+                payload.priority === undefined
+                    ? "medium"
+                    : payload.priority;
+
+            const dueDate =
+                payload.dueDate === undefined
+                    ? null
+                    : payload.dueDate;
+
             assertEstimatedDurationSeconds(
                 estimatedDurationSeconds
             );
+            assertTaskPriority(priority);
+            assertDueDate(dueDate);
 
             return new TaskCreatedEvent({
                 ...commonProps,
                 title: payload.title,
-                estimatedDurationSeconds
+                estimatedDurationSeconds,
+                priority,
+                dueDate
             });
         }
 
@@ -307,16 +376,30 @@ export function deserializeDomainEvent(
                     ? null
                     : payload.estimatedDurationSeconds;
 
+            const priority =
+                payload.priority === undefined
+                    ? "medium"
+                    : payload.priority;
+
+            const dueDate =
+                payload.dueDate === undefined
+                    ? null
+                    : payload.dueDate;
+
             assertEstimatedDurationSeconds(
                 estimatedDurationSeconds
             );
+            assertTaskPriority(priority);
+            assertDueDate(dueDate);
 
             return new TaskUpdatedEvent({
                 ...commonProps,
                 title: payload.title,
                 description: payload.description,
                 status: payload.status,
-                estimatedDurationSeconds
+                estimatedDurationSeconds,
+                priority,
+                dueDate
             });
         }
 

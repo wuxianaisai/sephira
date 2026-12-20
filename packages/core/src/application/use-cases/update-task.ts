@@ -10,7 +10,11 @@ import {
 } from "../../shared/errors.js";
 
 import { Task } from "../../domain/entities/task.js";
-import type { TaskStatus } from "../../domain/entities/task.js";
+import type {
+    TaskPriority,
+    TaskStatus
+} from "../../domain/entities/task.js";
+
 import { TaskUpdatedEvent } from "../../domain/events/task-updated.event.js";
 import { serializeDomainEvent } from "../../domain/events/domain-event-serializer.js";
 
@@ -28,6 +32,8 @@ export interface UpdateTaskInput {
     title?: string;
     description?: string;
     status?: TaskStatus;
+    priority?: TaskPriority;
+    dueDate?: string | null;
     estimatedDurationSeconds?: number | null;
 }
 
@@ -38,7 +44,7 @@ export class UpdateTask {
         private readonly clock: Clock,
         private readonly idGenerator?: IdGenerator,
         private readonly outboxRepository?: OutboxRepository
-    ) {}
+    ) { }
 
     async execute(input: UpdateTaskInput): Promise<Task> {
         if (input.title !== undefined) {
@@ -54,6 +60,33 @@ export class UpdateTask {
             !["todo", "in_progress", "completed"].includes(input.status)
         ) {
             throw new ValidationError("Invalid task status");
+        }
+
+        if (
+            input.priority !== undefined &&
+            !["low", "medium", "high", "urgent"].includes(input.priority)
+        ) {
+            throw new ValidationError("Invalid task priority");
+        }
+
+        if (
+            input.dueDate !== undefined &&
+            input.dueDate !== null
+        ) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(input.dueDate)) {
+                throw new ValidationError(
+                    "Task due date must use YYYY-MM-DD format"
+                );
+            }
+
+            const date = new Date(`${input.dueDate}T00:00:00.000Z`);
+
+            if (
+                Number.isNaN(date.getTime()) ||
+                date.toISOString().slice(0, 10) !== input.dueDate
+            ) {
+                throw new ValidationError("Task due date is invalid");
+            }
         }
 
         if (
@@ -73,6 +106,8 @@ export class UpdateTask {
             input.title === undefined &&
             input.description === undefined &&
             input.status === undefined &&
+            input.priority === undefined &&
+            input.dueDate === undefined &&
             input.estimatedDurationSeconds === undefined
         ) {
             throw new ValidationError(
@@ -110,6 +145,14 @@ export class UpdateTask {
                 task = task.changeStatus(input.status, now);
             }
 
+            if (input.priority !== undefined) {
+                task = task.updatePriority(input.priority, now);
+            }
+
+            if (input.dueDate !== undefined) {
+                task = task.updateDueDate(input.dueDate, now);
+            }
+
             if (input.estimatedDurationSeconds !== undefined) {
                 task = task.updateEstimatedDuration(
                     input.estimatedDurationSeconds,
@@ -127,6 +170,8 @@ export class UpdateTask {
                     title: task.title,
                     description: task.description,
                     status: task.status,
+                    priority: task.priority,
+                    dueDate: task.dueDate,
                     estimatedDurationSeconds:
                         task.estimatedDurationSeconds
                 });

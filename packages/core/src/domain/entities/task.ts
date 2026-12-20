@@ -7,20 +7,51 @@ export type TaskStatus =
     | "in_progress"
     | "completed";
 
+export type TaskPriority =
+    | "low"
+    | "medium"
+    | "high"
+    | "urgent";
+
 export interface TaskProps {
     id: EntityId;
     title: string;
     description?: string;
     status?: TaskStatus;
+    priority?: TaskPriority;
+    dueDate?: string | null;
     estimatedDurationSeconds?: number | null;
     createdAt: Date;
     updatedAt: Date;
+}
+
+function validateDueDate(value: string | null): void {
+    if (value === null) {
+        return;
+    }
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        throw new ValidationError(
+            "Task due date must use YYYY-MM-DD format"
+        );
+    }
+
+    const date = new Date(`${value}T00:00:00.000Z`);
+
+    if (
+        Number.isNaN(date.getTime()) ||
+        date.toISOString().slice(0, 10) !== value
+    ) {
+        throw new ValidationError("Task due date is invalid");
+    }
 }
 
 export class Task extends Entity {
     readonly title: string;
     readonly description: string;
     readonly status: TaskStatus;
+    readonly priority: TaskPriority;
+    readonly dueDate: string | null;
     readonly estimatedDurationSeconds: number | null;
 
     constructor(props: TaskProps) {
@@ -52,9 +83,23 @@ export class Task extends Entity {
             );
         }
 
+        const priority = props.priority ?? "medium";
+
+        if (
+            !["low", "medium", "high", "urgent"].includes(priority)
+        ) {
+            throw new ValidationError("Invalid task priority");
+        }
+
+        const dueDate = props.dueDate ?? null;
+
+        validateDueDate(dueDate);
+
         this.title = title;
         this.description = props.description?.trim() ?? "";
         this.status = props.status ?? "todo";
+        this.priority = priority;
+        this.dueDate = dueDate;
         this.estimatedDurationSeconds = estimatedDurationSeconds;
     }
 
@@ -64,6 +109,8 @@ export class Task extends Entity {
             title,
             description: this.description,
             status: this.status,
+            priority: this.priority,
+            dueDate: this.dueDate,
             estimatedDurationSeconds: this.estimatedDurationSeconds,
             createdAt: this.createdAt,
             updatedAt
@@ -79,6 +126,8 @@ export class Task extends Entity {
             title: this.title,
             description,
             status: this.status,
+            priority: this.priority,
+            dueDate: this.dueDate,
             estimatedDurationSeconds: this.estimatedDurationSeconds,
             createdAt: this.createdAt,
             updatedAt
@@ -94,6 +143,8 @@ export class Task extends Entity {
             title: this.title,
             description: this.description,
             status,
+            priority: this.priority,
+            dueDate: this.dueDate,
             estimatedDurationSeconds: this.estimatedDurationSeconds,
             createdAt: this.createdAt,
             updatedAt
@@ -109,7 +160,43 @@ export class Task extends Entity {
             title: this.title,
             description: this.description,
             status: this.status,
+            priority: this.priority,
+            dueDate: this.dueDate,
             estimatedDurationSeconds,
+            createdAt: this.createdAt,
+            updatedAt
+        });
+    }
+
+    updatePriority(
+        priority: TaskPriority,
+        updatedAt: Date
+    ): Task {
+        return new Task({
+            id: this.id,
+            title: this.title,
+            description: this.description,
+            status: this.status,
+            priority,
+            dueDate: this.dueDate,
+            estimatedDurationSeconds: this.estimatedDurationSeconds,
+            createdAt: this.createdAt,
+            updatedAt
+        });
+    }
+
+    updateDueDate(
+        dueDate: string | null,
+        updatedAt: Date
+    ): Task {
+        return new Task({
+            id: this.id,
+            title: this.title,
+            description: this.description,
+            status: this.status,
+            priority: this.priority,
+            dueDate,
+            estimatedDurationSeconds: this.estimatedDurationSeconds,
             createdAt: this.createdAt,
             updatedAt
         });

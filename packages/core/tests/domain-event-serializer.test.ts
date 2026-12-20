@@ -29,7 +29,9 @@ function createEvents(): DomainEvent[] {
             aggregateId: toEntityId("task-001"),
             occurredAt,
             title: "Learn TypeScript",
-            estimatedDurationSeconds: null
+            estimatedDurationSeconds: null,
+            priority: "medium",
+            dueDate: null
         }),
 
         new TaskUpdatedEvent({
@@ -39,7 +41,9 @@ function createEvents(): DomainEvent[] {
             title: "Learn TypeScript",
             description: "Study advanced TypeScript",
             status: "in_progress",
-            estimatedDurationSeconds: null
+            estimatedDurationSeconds: null,
+            priority: "medium",
+            dueDate: null
         }),
 
         new TaskDeletedEvent({
@@ -130,7 +134,9 @@ describe("DomainEventSerializer", () => {
                 version: 1,
                 payload: {
                     title: "Learn TypeScript",
-                    estimatedDurationSeconds: null
+                    estimatedDurationSeconds: null,
+                    priority: "medium",
+                    dueDate: null
                 }
             });
         });

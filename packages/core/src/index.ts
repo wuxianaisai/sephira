@@ -88,7 +88,8 @@ export { Task } from "./domain/entities/task.js";
 
 export type {
   TaskProps,
-  TaskStatus
+  TaskStatus,
+  TaskPriority
 } from "./domain/entities/task.js";
 
 export { CreateTask } from "./application/use-cases/create-task.js";
@@ -197,21 +198,21 @@ export type {
 export { FocusSession } from "./domain/entities/focus-session.js";
 
 export type {
-    FocusSessionProps
+  FocusSessionProps
 } from "./domain/entities/focus-session.js";
 
 export type {
-    FocusSessionRepository
+  FocusSessionRepository
 } from "./application/ports/focus-session-repository.js";
 
 export {
-    CreateFocusSession
+  CreateFocusSession
 } from "./application/use-cases/create-focus-session.js";
 
 export type {
-    CreateFocusSessionInput
+  CreateFocusSessionInput
 } from "./application/use-cases/create-focus-session.js";
 
 export {
-    ListFocusSessions
+  ListFocusSessions
 } from "./application/use-cases/list-focus-sessions.js";

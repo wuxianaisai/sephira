@@ -1,5 +1,5 @@
 import { Task } from "@sephira/core";
-import type { TaskStatus } from "@sephira/core";
+import type { TaskPriority, TaskStatus } from "@sephira/core";
 import { toEntityId } from "@sephira/core";
 
 interface SerializedTask {
@@ -8,6 +8,8 @@ interface SerializedTask {
     title: string;
     description: string;
     status: TaskStatus;
+    priority: TaskPriority;
+    dueDate: string | null;
     estimatedDurationSeconds: number | null;
     createdAt: string;
     updatedAt: string;
@@ -22,6 +24,35 @@ function isTaskStatus(value: unknown): value is TaskStatus {
         value === "todo" ||
         value === "in_progress" ||
         value === "completed"
+    );
+}
+
+function isTaskPriority(value: unknown): value is TaskPriority {
+    return (
+        value === "low" ||
+        value === "medium" ||
+        value === "high" ||
+        value === "urgent"
+    );
+}
+
+function isValidDueDate(value: unknown): value is string | null {
+    if (value === null) {
+        return true;
+    }
+
+    if (
+        typeof value !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(value)
+    ) {
+        return false;
+    }
+
+    const date = new Date(`${value}T00:00:00.000Z`);
+
+    return (
+        !Number.isNaN(date.getTime()) &&
+        date.toISOString().slice(0, 10) === value
     );
 }
 
@@ -53,6 +84,8 @@ export function serializeTask(task: Task): string {
         title: task.title,
         description: task.description,
         status: task.status,
+        priority: task.priority,
+        dueDate: task.dueDate,
         estimatedDurationSeconds: task.estimatedDurationSeconds,
         createdAt: task.createdAt.toISOString(),
         updatedAt: task.updatedAt.toISOString()
@@ -77,6 +110,24 @@ export function deserializeTask(json: string): Task {
         throw new Error("Invalid task data");
     }
 
+    const priority =
+        data.priority === undefined
+            ? "medium"
+            : data.priority;
+
+    if (!isTaskPriority(priority)) {
+        throw new Error("Invalid task priority");
+    }
+
+    const dueDate =
+        data.dueDate === undefined
+            ? null
+            : data.dueDate;
+
+    if (!isValidDueDate(dueDate)) {
+        throw new Error("Invalid task due date");
+    }
+
     const estimatedDurationSeconds =
         data.estimatedDurationSeconds === undefined
             ? null
@@ -98,6 +149,8 @@ export function deserializeTask(json: string): Task {
         title: data.title,
         description: data.description,
         status: data.status,
+        priority,
+        dueDate,
         estimatedDurationSeconds,
         createdAt: parseDate(data.createdAt),
         updatedAt: parseDate(data.updatedAt)

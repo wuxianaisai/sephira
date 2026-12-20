@@ -976,3 +976,30 @@
         flex: 1;
     }
 }
+
+/* Task details navigation */
+
+.task-title-link {
+    display: block;
+    max-width: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #e3ded4;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    transition: color 0.2s ease;
+}
+
+.task-title-link:hover {
+    color: #d4af70;
+}
+
+.task-title-link:focus-visible {
+    outline: 1px solid #a78b54;
+    outline-offset: 4px;
+}

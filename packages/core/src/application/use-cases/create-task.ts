@@ -2,6 +2,7 @@ import type { Clock } from "../../shared/clock.js";
 import type { IdGenerator } from "../../shared/identity.js";
 
 import { Task } from "../../domain/entities/task.js";
+import type { TaskPriority } from "../../domain/entities/task.js";
 import { TaskCreatedEvent } from "../../domain/events/task-created.event.js";
 import { serializeDomainEvent } from "../../domain/events/domain-event-serializer.js";
 
@@ -17,6 +18,8 @@ import {
 export interface CreateTaskInput {
     title: string;
     description?: string;
+    priority?: TaskPriority;
+    dueDate?: string | null;
     estimatedDurationSeconds?: number | null;
 }
 
@@ -39,6 +42,8 @@ export class CreateTask {
             id: this.idGenerator.generate(),
             title: input.title,
             description: input.description,
+            priority: input.priority,
+            dueDate: input.dueDate,
             estimatedDurationSeconds: input.estimatedDurationSeconds,
             createdAt: now,
             updatedAt: now
@@ -53,6 +58,8 @@ export class CreateTask {
                     aggregateId: task.id,
                     occurredAt: now,
                     title: task.title,
+                    priority: task.priority,
+                    dueDate: task.dueDate,
                     estimatedDurationSeconds:
                         task.estimatedDurationSeconds
                 });

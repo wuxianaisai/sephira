@@ -12,6 +12,8 @@ describe("Task serializer", () => {
         title: "Build Sephira",
         description: "Implement SQLite storage",
         status: "in_progress",
+        priority: "high",
+        dueDate: "2026-12-25",
         estimatedDurationSeconds: 7200,
         createdAt: new Date("2026-12-15T10:00:00.000Z"),
         updatedAt: new Date("2026-12-15T12:00:00.000Z")
@@ -26,19 +28,25 @@ describe("Task serializer", () => {
         expect(data.title).toBe("Build Sephira");
         expect(data.description).toBe("Implement SQLite storage");
         expect(data.status).toBe("in_progress");
+        expect(data.priority).toBe("high");
+        expect(data.dueDate).toBe("2026-12-25");
         expect(data.estimatedDurationSeconds).toBe(7200);
     });
 
-    it("serializes an unset estimate as null", () => {
-        const taskWithoutEstimate = new Task({
+    it("serializes default priority and empty due date", () => {
+        const taskWithoutOptionalFields = new Task({
             id: toEntityId("task-2"),
-            title: "Task without estimate",
+            title: "Task without optional fields",
             createdAt: new Date("2026-12-15T10:00:00.000Z"),
             updatedAt: new Date("2026-12-15T10:00:00.000Z")
         });
 
-        const data = JSON.parse(serializeTask(taskWithoutEstimate));
+        const data = JSON.parse(
+            serializeTask(taskWithoutOptionalFields)
+        );
 
+        expect(data.priority).toBe("medium");
+        expect(data.dueDate).toBeNull();
         expect(data.estimatedDurationSeconds).toBeNull();
     });
 
@@ -50,12 +58,14 @@ describe("Task serializer", () => {
         expect(restored.title).toBe(task.title);
         expect(restored.description).toBe(task.description);
         expect(restored.status).toBe(task.status);
+        expect(restored.priority).toBe(task.priority);
+        expect(restored.dueDate).toBe(task.dueDate);
         expect(restored.estimatedDurationSeconds).toBe(7200);
         expect(restored.createdAt).toEqual(task.createdAt);
         expect(restored.updatedAt).toEqual(task.updatedAt);
     });
 
-    it("restores old task JSON without an estimate", () => {
+    it("restores old task JSON with backward-compatible defaults", () => {
         const oldData = {
             id: "task-old",
             type: "task",
@@ -69,10 +79,12 @@ describe("Task serializer", () => {
         const restored = deserializeTask(JSON.stringify(oldData));
 
         expect(restored.id).toBe("task-old");
+        expect(restored.priority).toBe("medium");
+        expect(restored.dueDate).toBeNull();
         expect(restored.estimatedDurationSeconds).toBeNull();
     });
 
-    it("preserves task behavior after restoration", () => {
+    it("preserves task fields after restoration and rename", () => {
         const restored = deserializeTask(serializeTask(task));
 
         const renamed = restored.rename(
@@ -81,6 +93,8 @@ describe("Task serializer", () => {
         );
 
         expect(renamed.title).toBe("Build a better Sephira");
+        expect(renamed.priority).toBe("high");
+        expect(renamed.dueDate).toBe("2026-12-25");
         expect(renamed.estimatedDurationSeconds).toBe(7200);
         expect(restored.title).toBe("Build Sephira");
     });
@@ -120,6 +134,33 @@ describe("Task serializer", () => {
 
         expect(() => deserializeTask(JSON.stringify(data)))
             .toThrow("Invalid task data");
+    });
+
+    it("rejects invalid priority", () => {
+        const data = JSON.parse(serializeTask(task));
+
+        data.priority = "critical";
+
+        expect(() => deserializeTask(JSON.stringify(data)))
+            .toThrow("Invalid task priority");
+    });
+
+    it("rejects invalid due date format", () => {
+        const data = JSON.parse(serializeTask(task));
+
+        data.dueDate = "25.12.2026";
+
+        expect(() => deserializeTask(JSON.stringify(data)))
+            .toThrow("Invalid task due date");
+    });
+
+    it("rejects impossible due date", () => {
+        const data = JSON.parse(serializeTask(task));
+
+        data.dueDate = "2026-02-30";
+
+        expect(() => deserializeTask(JSON.stringify(data)))
+            .toThrow("Invalid task due date");
     });
 
     it("rejects invalid dates", () => {
