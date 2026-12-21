@@ -15,6 +15,15 @@ import './App.css'
 
 type AppPage = 'tasks' | 'focus' | 'task-details'
 
+type DeadlineFilter = 'all' | 'overdue' | 'today' | 'upcoming' | 'none'
+
+type TaskSort =
+    | 'created_desc'
+    | 'created_asc'
+    | 'due_asc'
+    | 'priority_desc'
+    | 'title_asc'
+
 function formatDuration(totalSeconds: number): string {
     const hours = Math.floor(totalSeconds / 3600)
     const minutes = Math.floor((totalSeconds % 3600) / 60)
@@ -67,6 +76,12 @@ function getLocalDate(): string {
 function App() {
     const [tasks, setTasks] = useState<TaskDTO[]>([])
     const [focusSessions, setFocusSessions] = useState<FocusSessionDTO[]>([])
+
+    const [searchQuery, setSearchQuery] = useState('')
+    const [statusFilter, setStatusFilter] = useState<TaskStatus | 'all'>('all')
+    const [priorityFilter, setPriorityFilter] = useState<TaskPriority | 'all'>('all')
+    const [deadlineFilter, setDeadlineFilter] = useState<DeadlineFilter>('all')
+    const [sortBy, setSortBy] = useState<TaskSort>('created_desc')
 
     const [title, setTitle] = useState('')
     const [description, setDescription] = useState('')
@@ -404,6 +419,107 @@ function App() {
 
     const activeCount = tasks.length - completedCount
 
+    // Search, filtering and sorting.
+
+    const today = getLocalDate()
+
+    const priorityOrder: Record<TaskPriority, number> = {
+        low: 1,
+        medium: 2,
+        high: 3,
+        urgent: 4,
+    }
+
+    const normalizedSearch = searchQuery.trim().toLocaleLowerCase('ru')
+
+    const visibleTasks = tasks
+        .filter((task) => {
+            if (statusFilter !== 'all' && task.status !== statusFilter) {
+                return false
+            }
+
+            if (priorityFilter !== 'all' && task.priority !== priorityFilter) {
+                return false
+            }
+
+            if (normalizedSearch) {
+                const searchableText = `${task.title} ${task.description ?? ''}`
+                    .toLocaleLowerCase('ru')
+
+                if (!searchableText.includes(normalizedSearch)) {
+                    return false
+                }
+            }
+
+            if (deadlineFilter === 'overdue') {
+                return (
+                    task.dueDate !== null &&
+                    task.dueDate < today &&
+                    task.status !== 'completed'
+                )
+            }
+
+            if (deadlineFilter === 'today') {
+                return task.dueDate === today
+            }
+
+            if (deadlineFilter === 'upcoming') {
+                return task.dueDate !== null && task.dueDate > today
+            }
+
+            if (deadlineFilter === 'none') {
+                return task.dueDate === null
+            }
+
+            return true
+        })
+        .sort((a, b) => {
+            switch (sortBy) {
+                case 'created_asc':
+                    return (
+                        new Date(a.createdAt).getTime() -
+                        new Date(b.createdAt).getTime()
+                    )
+
+                case 'due_asc': {
+                    if (a.dueDate === null && b.dueDate === null) {
+                        return 0
+                    }
+
+                    if (a.dueDate === null) {
+                        return 1
+                    }
+
+                    if (b.dueDate === null) {
+                        return -1
+                    }
+
+                    return a.dueDate.localeCompare(b.dueDate)
+                }
+
+                case 'priority_desc':
+                    return priorityOrder[b.priority] - priorityOrder[a.priority]
+
+                case 'title_asc':
+                    return a.title.localeCompare(b.title, 'ru')
+
+                case 'created_desc':
+                default:
+                    return (
+                        new Date(b.createdAt).getTime() -
+                        new Date(a.createdAt).getTime()
+                    )
+            }
+        })
+
+    function resetTaskFilters(): void {
+        setSearchQuery('')
+        setStatusFilter('all')
+        setPriorityFilter('all')
+        setDeadlineFilter('all')
+        setSortBy('created_desc')
+    }
+
     return (
         <div className="app-shell">
             <aside className="sidebar">
@@ -590,7 +706,7 @@ function App() {
                                 </div>
 
                                 <span className="section-counter">
-                                    {tasks.length} ITEMS
+                                    {visibleTasks.length} / {tasks.length} ITEMS
                                 </span>
                             </div>
 
@@ -704,6 +820,112 @@ function App() {
                                 </div>
                             )}
 
+                            {!isLoading && tasks.length > 0 && (
+                                <div className="task-filters">
+                                    <input
+                                        className="task-search"
+                                        type="search"
+                                        value={searchQuery}
+                                        onChange={(event) => {
+                                            setSearchQuery(event.target.value)
+                                        }}
+                                        placeholder="Поиск по названию и описанию..."
+                                    />
+
+                                    <div className="task-filter-fields">
+                                        <label>
+                                            <span>Статус</span>
+                                            <select
+                                                value={statusFilter}
+                                                onChange={(event) => {
+                                                    setStatusFilter(
+                                                        event.target.value as TaskStatus | 'all',
+                                                    )
+                                                }}
+                                            >
+                                                <option value="all">Все статусы</option>
+                                                <option value="todo">К выполнению</option>
+                                                <option value="in_progress">В процессе</option>
+                                                <option value="completed">Завершённые</option>
+                                            </select>
+                                        </label>
+
+                                        <label>
+                                            <span>Приоритет</span>
+                                            <select
+                                                value={priorityFilter}
+                                                onChange={(event) => {
+                                                    setPriorityFilter(
+                                                        event.target.value as TaskPriority | 'all',
+                                                    )
+                                                }}
+                                            >
+                                                <option value="all">Любой приоритет</option>
+                                                <option value="low">Низкий</option>
+                                                <option value="medium">Средний</option>
+                                                <option value="high">Высокий</option>
+                                                <option value="urgent">Срочный</option>
+                                            </select>
+                                        </label>
+
+                                        <label>
+                                            <span>Срок</span>
+                                            <select
+                                                value={deadlineFilter}
+                                                onChange={(event) => {
+                                                    setDeadlineFilter(
+                                                        event.target.value as DeadlineFilter,
+                                                    )
+                                                }}
+                                            >
+                                                <option value="all">Любой срок</option>
+                                                <option value="overdue">Просроченные</option>
+                                                <option value="today">На сегодня</option>
+                                                <option value="upcoming">Предстоящие</option>
+                                                <option value="none">Без срока</option>
+                                            </select>
+                                        </label>
+
+                                        <label>
+                                            <span>Сортировка</span>
+                                            <select
+                                                value={sortBy}
+                                                onChange={(event) => {
+                                                    setSortBy(event.target.value as TaskSort)
+                                                }}
+                                            >
+                                                <option value="created_desc">Сначала новые</option>
+                                                <option value="created_asc">Сначала старые</option>
+                                                <option value="due_asc">По ближайшему сроку</option>
+                                                <option value="priority_desc">По приоритету</option>
+                                                <option value="title_asc">По названию</option>
+                                            </select>
+                                        </label>
+                                    </div>
+
+                                    <div className="task-filter-footer">
+                                        <span>
+                                            Показано: {visibleTasks.length} из {tasks.length}
+                                        </span>
+
+                                        <button
+                                            className="task-delete-button"
+                                            type="button"
+                                            onClick={resetTaskFilters}
+                                            disabled={
+                                                searchQuery === '' &&
+                                                statusFilter === 'all' &&
+                                                priorityFilter === 'all' &&
+                                                deadlineFilter === 'all' &&
+                                                sortBy === 'created_desc'
+                                            }
+                                        >
+                                            Сбросить фильтры
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
                             {isLoading ? (
                                 <div className="empty-state">
                                     <div className="loading-indicator" />
@@ -719,9 +941,17 @@ function App() {
                                         Создай первую задачу, чтобы начать работу.
                                     </span>
                                 </div>
+                            ) : visibleTasks.length === 0 ? (
+                                <div className="empty-state">
+                                    <div className="empty-icon">⌕</div>
+                                    <strong>Ничего не найдено</strong>
+                                    <span>
+                                        Измени параметры поиска или сбрось фильтры.
+                                    </span>
+                                </div>
                             ) : (
                                 <div className="task-list">
-                                    {tasks.map((task) => {
+                                    {visibleTasks.map((task) => {
                                         const isProcessing = processingTaskId === task.id
                                         const isAnyTaskProcessing = processingTaskId !== null
                                         const isEditing = editingTaskId === task.id
