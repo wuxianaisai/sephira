@@ -1,10 +1,14 @@
 export type TaskStatus = 'todo' | 'in_progress' | 'completed'
 
+export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent'
+
 export interface TaskDTO {
     id: string
     title: string
     description: string
     status: TaskStatus
+    priority: TaskPriority
+    dueDate: string | null
     estimatedDurationSeconds: number | null
     createdAt: string
     updatedAt: string
@@ -13,6 +17,8 @@ export interface TaskDTO {
 export interface CreateTaskInput {
     title: string
     description?: string
+    priority?: TaskPriority
+    dueDate?: string | null
     estimatedDurationSeconds?: number | null
 }
 
@@ -20,6 +26,8 @@ export interface UpdateTaskInput {
     id: string
     title?: string
     description?: string
+    priority?: TaskPriority
+    dueDate?: string | null
     estimatedDurationSeconds?: number | null
 }
 

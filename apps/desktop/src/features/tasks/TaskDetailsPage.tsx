@@ -1,4 +1,8 @@
-import type { FocusSessionDTO, TaskDTO } from '../../electron'
+import type {
+    FocusSessionDTO,
+    TaskDTO,
+    TaskPriority,
+} from '../../electron'
 
 import './TaskDetailsPage.css'
 
@@ -32,6 +36,36 @@ function formatDate(value: string): string {
         hour: '2-digit',
         minute: '2-digit',
     }).format(new Date(value))
+}
+
+function formatDueDate(value: string): string {
+    const [year, month, day] = value.split('-').map(Number)
+
+    return new Intl.DateTimeFormat('ru-RU', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    }).format(new Date(year, month - 1, day))
+}
+
+function getPriorityLabel(priority: TaskPriority): string {
+    const labels: Record<TaskPriority, string> = {
+        low: 'Низкий',
+        medium: 'Средний',
+        high: 'Высокий',
+        urgent: 'Срочный',
+    }
+
+    return labels[priority]
+}
+
+function getLocalDate(): string {
+    const now = new Date()
+    const year = now.getFullYear()
+    const month = String(now.getMonth() + 1).padStart(2, '0')
+    const day = String(now.getDate()).padStart(2, '0')
+
+    return `${year}-${month}-${day}`
 }
 
 function TaskDetailsPage({
@@ -71,6 +105,11 @@ function TaskDetailsPage({
                 ? 'В процессе'
                 : 'К выполнению'
 
+    const isOverdue =
+        task.dueDate !== null &&
+        task.dueDate < getLocalDate() &&
+        task.status !== 'completed'
+
     return (
         <div className="task-details-page">
             <button
@@ -85,9 +124,27 @@ function TaskDetailsPage({
                 <div>
                     <div className="eyebrow">TASK DETAILS</div>
                     <h1>{task.title}</h1>
-                    <span className={`task-details-status status-${task.status}`}>
-                        {statusLabel}
-                    </span>
+
+                    <div className="task-details-labels">
+                        <span className={`task-details-status status-${task.status}`}>
+                            {statusLabel}
+                        </span>
+
+                        <span className={`priority-label priority-${task.priority}`}>
+                            {getPriorityLabel(task.priority)}
+                        </span>
+
+                        {task.dueDate && (
+                            <span
+                                className={`task-due-date ${
+                                    isOverdue ? 'task-overdue' : ''
+                                }`}
+                            >
+                                {isOverdue ? 'Просрочена · ' : 'Срок · '}
+                                {formatDueDate(task.dueDate)}
+                            </span>
+                        )}
+                    </div>
                 </div>
 
                 <div className="task-details-actions">

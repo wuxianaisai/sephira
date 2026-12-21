@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import type {
     FocusSessionDTO,
     TaskDTO,
+    TaskPriority,
     TaskStatus,
 } from './electron'
 
@@ -33,18 +34,52 @@ function formatDuration(totalSeconds: number): string {
     return `${totalSeconds} сек`
 }
 
+function getPriorityLabel(priority: TaskPriority): string {
+    const labels: Record<TaskPriority, string> = {
+        low: 'Низкий',
+        medium: 'Средний',
+        high: 'Высокий',
+        urgent: 'Срочный',
+    }
+
+    return labels[priority]
+}
+
+function formatDueDate(value: string): string {
+    const [year, month, day] = value.split('-').map(Number)
+
+    return new Intl.DateTimeFormat('ru-RU', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    }).format(new Date(year, month - 1, day))
+}
+
+function getLocalDate(): string {
+    const now = new Date()
+    const year = now.getFullYear()
+    const month = String(now.getMonth() + 1).padStart(2, '0')
+    const day = String(now.getDate()).padStart(2, '0')
+
+    return `${year}-${month}-${day}`
+}
+
 function App() {
     const [tasks, setTasks] = useState<TaskDTO[]>([])
     const [focusSessions, setFocusSessions] = useState<FocusSessionDTO[]>([])
 
     const [title, setTitle] = useState('')
     const [description, setDescription] = useState('')
+    const [priority, setPriority] = useState<TaskPriority>('medium')
+    const [dueDate, setDueDate] = useState('')
     const [estimatedHours, setEstimatedHours] = useState('')
     const [estimatedMinutes, setEstimatedMinutes] = useState('')
 
     const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
     const [editTitle, setEditTitle] = useState('')
     const [editDescription, setEditDescription] = useState('')
+    const [editPriority, setEditPriority] = useState<TaskPriority>('medium')
+    const [editDueDate, setEditDueDate] = useState('')
     const [editEstimatedHours, setEditEstimatedHours] = useState('')
     const [editEstimatedMinutes, setEditEstimatedMinutes] = useState('')
 
@@ -128,6 +163,8 @@ function App() {
             const task = await window.sephira.createTask({
                 title: normalizedTitle,
                 description: description.trim() || undefined,
+                priority,
+                dueDate: dueDate || null,
                 estimatedDurationSeconds:
                     estimatedDurationSeconds > 0
                         ? estimatedDurationSeconds
@@ -143,6 +180,8 @@ function App() {
             setDescription('')
             setEstimatedHours('')
             setEstimatedMinutes('')
+            setPriority('medium')
+            setDueDate('')
         } catch (caughtError) {
             setError(
                 caughtError instanceof Error
@@ -160,6 +199,8 @@ function App() {
         setEditingTaskId(task.id)
         setEditTitle(task.title)
         setEditDescription(task.description)
+        setEditPriority(task.priority)
+        setEditDueDate(task.dueDate ?? '')
         setEditEstimatedHours(
             estimate > 0 ? String(Math.floor(estimate / 3600)) : '',
         )
@@ -175,6 +216,8 @@ function App() {
         setEditingTaskId(null)
         setEditTitle('')
         setEditDescription('')
+        setEditPriority('medium')
+        setEditDueDate('')
         setEditEstimatedHours('')
         setEditEstimatedMinutes('')
     }
@@ -230,6 +273,8 @@ function App() {
                 id: taskId,
                 title: normalizedTitle,
                 description: editDescription.trim(),
+                priority: editPriority,
+                dueDate: editDueDate || null,
                 estimatedDurationSeconds:
                     estimatedDurationSeconds > 0
                         ? estimatedDurationSeconds
@@ -578,6 +623,36 @@ function App() {
                                         disabled={isSubmitting}
                                     />
 
+                                    <div className="task-meta-fields">
+                                        <label>
+                                            <span>Приоритет</span>
+                                            <select
+                                                value={priority}
+                                                onChange={(event) => {
+                                                    setPriority(event.target.value as TaskPriority)
+                                                }}
+                                                disabled={isSubmitting}
+                                            >
+                                                <option value="low">Низкий</option>
+                                                <option value="medium">Средний</option>
+                                                <option value="high">Высокий</option>
+                                                <option value="urgent">Срочный</option>
+                                            </select>
+                                        </label>
+
+                                        <label>
+                                            <span>Срок выполнения</span>
+                                            <input
+                                                type="date"
+                                                value={dueDate}
+                                                onChange={(event) => {
+                                                    setDueDate(event.target.value)
+                                                }}
+                                                disabled={isSubmitting}
+                                            />
+                                        </label>
+                                    </div>
+
                                     <div className="task-estimate-fields">
                                         <span>Плановое время</span>
 
@@ -731,6 +806,47 @@ function App() {
                                                                 rows={3}
                                                             />
 
+                                                            <div className="task-meta-fields edit-task-meta">
+                                                                <label>
+                                                                    <span>Приоритет</span>
+                                                                    <select
+                                                                        value={editPriority}
+                                                                        onChange={(event) => {
+                                                                            setEditPriority(event.target.value as TaskPriority)
+                                                                        }}
+                                                                        disabled={isProcessing}
+                                                                    >
+                                                                        <option value="low">Низкий</option>
+                                                                        <option value="medium">Средний</option>
+                                                                        <option value="high">Высокий</option>
+                                                                        <option value="urgent">Срочный</option>
+                                                                    </select>
+                                                                </label>
+
+                                                                <label>
+                                                                    <span>Срок выполнения</span>
+                                                                    <input
+                                                                        type="date"
+                                                                        value={editDueDate}
+                                                                        onChange={(event) => {
+                                                                            setEditDueDate(event.target.value)
+                                                                        }}
+                                                                        disabled={isProcessing}
+                                                                    />
+                                                                </label>
+
+                                                                {editDueDate && (
+                                                                    <button
+                                                                        className="task-delete-button"
+                                                                        type="button"
+                                                                        disabled={isProcessing}
+                                                                        onClick={() => setEditDueDate('')}
+                                                                    >
+                                                                        Убрать срок
+                                                                    </button>
+                                                                )}
+                                                            </div>
+
                                                             <div className="task-estimate-fields edit-task-estimate">
                                                                 <span>Плановое время</span>
 
@@ -803,6 +919,29 @@ function App() {
                                                             {task.description && (
                                                                 <p>{task.description}</p>
                                                             )}
+
+                                                            <div className="task-meta-display">
+                                                                <span className={`priority-label priority-${task.priority}`}>
+                                                                    {getPriorityLabel(task.priority)}
+                                                                </span>
+
+                                                                {task.dueDate && (
+                                                                    <span
+                                                                        className={`task-due-date ${
+                                                                            task.dueDate < getLocalDate() &&
+                                                                            task.status !== 'completed'
+                                                                                ? 'task-overdue'
+                                                                                : ''
+                                                                        }`}
+                                                                    >
+                                                                        ◷ {formatDueDate(task.dueDate)}
+                                                                        {task.dueDate < getLocalDate() &&
+                                                                        task.status !== 'completed'
+                                                                            ? ' · Просрочена'
+                                                                            : ''}
+                                                                    </span>
+                                                                )}
+                                                            </div>
 
                                                             <div className="task-time-info">
                                                                 {plannedSeconds !== null && (

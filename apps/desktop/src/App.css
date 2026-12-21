@@ -1003,3 +1003,115 @@
     outline: 1px solid #a78b54;
     outline-offset: 4px;
 }
+
+/* Task priority and due date */
+
+.task-meta-fields {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.task-meta-fields label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 150px;
+}
+
+.task-meta-fields label>span {
+    color: #858078;
+    font-size: 10px;
+}
+
+.task-meta-fields select,
+.task-meta-fields input[type="date"] {
+    min-height: 34px;
+    padding: 0 9px;
+    border: 1px solid #39342a;
+    border-radius: 3px;
+    outline: none;
+    background: #0c0c0b;
+    color: #d4c8b3;
+    font-family: inherit;
+    font-size: 11px;
+    color-scheme: dark;
+}
+
+.task-meta-fields select:focus,
+.task-meta-fields input[type="date"]:focus {
+    border-color: #9d814c;
+}
+
+.task-meta-fields select:disabled,
+.task-meta-fields input:disabled {
+    opacity: 0.55;
+}
+
+.edit-task-meta {
+    margin-top: 0;
+}
+
+.task-meta-display {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.priority-label,
+.task-due-date {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 8px;
+    border: 1px solid #39342a;
+    border-radius: 3px;
+    font-size: 9px;
+}
+
+.priority-label {
+    color: #aaa49a;
+}
+
+.priority-low {
+    border-color: #34443a;
+    color: #8eae91;
+}
+
+.priority-medium {
+    border-color: #51432c;
+    color: #c2a36a;
+}
+
+.priority-high {
+    border-color: #63452d;
+    color: #d69a62;
+}
+
+.priority-urgent {
+    border-color: #663b35;
+    color: #d98275;
+}
+
+.task-due-date {
+    color: #aaa49a;
+}
+
+.task-due-date.task-overdue {
+    border-color: #663b35;
+    color: #d98275;
+}
+
+@media (max-width: 650px) {
+    .task-meta-fields {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .task-meta-fields label {
+        width: 100%;
+    }
+}

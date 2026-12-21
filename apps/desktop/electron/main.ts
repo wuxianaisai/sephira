@@ -13,6 +13,7 @@ import {
 
 import type {
     EntityId,
+    TaskPriority,
     TaskStatus,
 } from '@sephira/core'
 
@@ -32,6 +33,8 @@ interface TaskRecord {
     title: string
     description: string
     status: TaskStatus
+    priority: TaskPriority
+    dueDate: string | null
     estimatedDurationSeconds: number | null
     createdAt: Date
     updatedAt: Date
@@ -48,6 +51,8 @@ interface FocusSessionRecord {
 interface CreateTaskInput {
     title: string
     description?: string
+    priority?: TaskPriority
+    dueDate?: string | null
     estimatedDurationSeconds?: number | null
 }
 
@@ -55,6 +60,8 @@ interface UpdateTaskInput {
     id: EntityId
     title?: string
     description?: string
+    priority?: TaskPriority
+    dueDate?: string | null
     estimatedDurationSeconds?: number | null
 }
 
@@ -80,6 +87,8 @@ function toTaskDto(task: TaskRecord) {
         title: task.title,
         description: task.description,
         status: task.status,
+        priority: task.priority,
+        dueDate: task.dueDate,
         estimatedDurationSeconds: task.estimatedDurationSeconds,
         createdAt: task.createdAt.toISOString(),
         updatedAt: task.updatedAt.toISOString(),
@@ -141,6 +150,43 @@ function parseEstimatedDurationSeconds(
     return value
 }
 
+function parseTaskPriority(value: unknown): TaskPriority {
+    if (
+        value !== 'low' &&
+        value !== 'medium' &&
+        value !== 'high' &&
+        value !== 'urgent'
+    ) {
+        throw new Error('Invalid task priority')
+    }
+
+    return value
+}
+
+function parseDueDate(value: unknown): string | null {
+    if (value === undefined || value === null || value === '') {
+        return null
+    }
+
+    if (
+        typeof value !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(value)
+    ) {
+        throw new Error('Due date must use YYYY-MM-DD format')
+    }
+
+    const date = new Date(`${value}T00:00:00.000Z`)
+
+    if (
+        Number.isNaN(date.getTime()) ||
+        date.toISOString().slice(0, 10) !== value
+    ) {
+        throw new Error('Invalid due date')
+    }
+
+    return value
+}
+
 function parseCreateTaskInput(value: unknown): CreateTaskInput {
     const input = parseObject(value)
 
@@ -163,6 +209,10 @@ function parseCreateTaskInput(value: unknown): CreateTaskInput {
         description: typeof input.description === 'string'
             ? input.description.trim()
             : undefined,
+        priority: input.priority === undefined
+            ? 'medium'
+            : parseTaskPriority(input.priority),
+        dueDate: parseDueDate(input.dueDate),
         estimatedDurationSeconds: parseEstimatedDurationSeconds(
             input.estimatedDurationSeconds,
         ),
@@ -197,6 +247,14 @@ function parseUpdateTaskInput(value: unknown): UpdateTaskInput {
         result.description = input.description.trim()
     }
 
+    if (input.priority !== undefined) {
+        result.priority = parseTaskPriority(input.priority)
+    }
+
+    if (input.dueDate !== undefined) {
+        result.dueDate = parseDueDate(input.dueDate)
+    }
+
     if (input.estimatedDurationSeconds !== undefined) {
         result.estimatedDurationSeconds =
             parseEstimatedDurationSeconds(
@@ -207,6 +265,8 @@ function parseUpdateTaskInput(value: unknown): UpdateTaskInput {
     if (
         result.title === undefined &&
         result.description === undefined &&
+        result.priority === undefined &&
+        result.dueDate === undefined &&
         result.estimatedDurationSeconds === undefined
     ) {
         throw new Error('At least one field must be provided')

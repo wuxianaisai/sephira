@@ -298,3 +298,20 @@
         gap: 15px;
     }
 }
+
+.task-details-labels {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.task-details-labels .task-details-status {
+    margin: 0;
+}
+
+.task-details-labels .priority-label,
+.task-details-labels .task-due-date {
+    font-size: 9px;
+}
