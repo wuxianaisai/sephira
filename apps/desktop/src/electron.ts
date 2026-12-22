@@ -2,6 +2,8 @@ export type TaskStatus = 'todo' | 'in_progress' | 'completed'
 
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent'
 
+export type ProjectStatus = 'active' | 'on_hold' | 'completed' | 'archived'
+
 export interface TaskDTO {
     id: string
     title: string
@@ -40,6 +42,31 @@ export interface DeleteTaskInput {
     id: string
 }
 
+export interface ProjectDTO {
+    id: string
+    title: string
+    description: string
+    status: ProjectStatus
+    createdAt: string
+    updatedAt: string
+}
+
+export interface CreateProjectInput {
+    title: string
+    description?: string
+}
+
+export interface UpdateProjectInput {
+    id: string
+    title?: string
+    description?: string
+    status?: ProjectStatus
+}
+
+export interface DeleteProjectInput {
+    id: string
+}
+
 export interface FocusSessionDTO {
     id: string
     taskId: string | null
@@ -69,6 +96,14 @@ export interface SephiraAPI {
     ): Promise<TaskDTO>
 
     deleteTask(input: DeleteTaskInput): Promise<void>
+
+    listProjects(): Promise<ProjectDTO[]>
+
+    createProject(input: CreateProjectInput): Promise<ProjectDTO>
+
+    updateProject(input: UpdateProjectInput): Promise<ProjectDTO>
+
+    deleteProject(input: DeleteProjectInput): Promise<void>
 
     listFocusSessions(): Promise<FocusSessionDTO[]>
 

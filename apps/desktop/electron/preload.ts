@@ -5,9 +5,12 @@ import {
 
 import type {
     CreateFocusSessionInput,
+    CreateProjectInput,
     CreateTaskInput,
+    DeleteProjectInput,
     DeleteTaskInput,
     SephiraAPI,
+    UpdateProjectInput,
     UpdateTaskInput,
     UpdateTaskStatusInput,
 } from '../src/electron.ts'
@@ -35,6 +38,22 @@ const sephiraAPI: SephiraAPI = {
 
     deleteTask: (input: DeleteTaskInput) => {
         return ipcRenderer.invoke('tasks:delete', input)
+    },
+
+    listProjects: () => {
+        return ipcRenderer.invoke('projects:list')
+    },
+
+    createProject: (input: CreateProjectInput) => {
+        return ipcRenderer.invoke('projects:create', input)
+    },
+
+    updateProject: (input: UpdateProjectInput) => {
+        return ipcRenderer.invoke('projects:update', input)
+    },
+
+    deleteProject: (input: DeleteProjectInput) => {
+        return ipcRenderer.invoke('projects:delete', input)
     },
 
     listFocusSessions: () => {
