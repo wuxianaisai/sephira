@@ -1,3 +1,4 @@
+
 import {
     app,
     BrowserWindow,
@@ -13,6 +14,8 @@ import {
 
 import type {
     EntityId,
+    Project,
+    ProjectStatus,
     TaskPriority,
     TaskStatus,
 } from '@sephira/core'
@@ -74,6 +77,22 @@ interface DeleteTaskInput {
     id: EntityId
 }
 
+interface CreateProjectInput {
+    title: string
+    description?: string
+}
+
+interface UpdateProjectInput {
+    id: EntityId
+    title?: string
+    description?: string
+    status?: ProjectStatus
+}
+
+interface DeleteProjectInput {
+    id: EntityId
+}
+
 interface CreateFocusSessionInput {
     taskId?: EntityId | null
     startedAt: Date
@@ -92,6 +111,17 @@ function toTaskDto(task: TaskRecord) {
         estimatedDurationSeconds: task.estimatedDurationSeconds,
         createdAt: task.createdAt.toISOString(),
         updatedAt: task.updatedAt.toISOString(),
+    }
+}
+
+function toProjectDto(project: Project) {
+    return {
+        id: project.id,
+        title: project.title,
+        description: project.description ?? '',
+        status: project.status,
+        createdAt: project.createdAt.toISOString(),
+        updatedAt: project.updatedAt.toISOString(),
     }
 }
 
@@ -128,6 +158,32 @@ function parseTaskId(value: unknown): EntityId {
     }
 
     return toEntityId(input.id.trim())
+}
+
+function parseProjectId(value: unknown): EntityId {
+    const input = parseObject(value)
+
+    if (
+        typeof input.id !== 'string' ||
+        input.id.trim().length === 0
+    ) {
+        throw new Error('Project ID is required')
+    }
+
+    return toEntityId(input.id.trim())
+}
+
+function parseProjectStatus(value: unknown): ProjectStatus {
+    if (
+        value !== 'active' &&
+        value !== 'on_hold' &&
+        value !== 'completed' &&
+        value !== 'archived'
+    ) {
+        throw new Error('Invalid project status')
+    }
+
+    return value
 }
 
 function parseEstimatedDurationSeconds(
@@ -302,6 +358,78 @@ function parseDeleteTaskInput(value: unknown): DeleteTaskInput {
     }
 }
 
+function parseCreateProjectInput(value: unknown): CreateProjectInput {
+    const input = parseObject(value)
+
+    if (
+        typeof input.title !== 'string' ||
+        input.title.trim().length === 0
+    ) {
+        throw new Error('Project title is required')
+    }
+
+    if (
+        input.description !== undefined &&
+        typeof input.description !== 'string'
+    ) {
+        throw new Error('Project description must be a string')
+    }
+
+    return {
+        title: input.title.trim(),
+        description: typeof input.description === 'string'
+            ? input.description.trim()
+            : undefined,
+    }
+}
+
+function parseUpdateProjectInput(value: unknown): UpdateProjectInput {
+    const input = parseObject(value)
+
+    const result: UpdateProjectInput = {
+        id: parseProjectId(input),
+    }
+
+    if (input.title !== undefined) {
+        if (
+            typeof input.title !== 'string' ||
+            input.title.trim().length === 0
+        ) {
+            throw new Error('Project title must be a non-empty string')
+        }
+
+        result.title = input.title.trim()
+    }
+
+    if (input.description !== undefined) {
+        if (typeof input.description !== 'string') {
+            throw new Error('Project description must be a string')
+        }
+
+        result.description = input.description.trim()
+    }
+
+    if (input.status !== undefined) {
+        result.status = parseProjectStatus(input.status)
+    }
+
+    if (
+        result.title === undefined &&
+        result.description === undefined &&
+        result.status === undefined
+    ) {
+        throw new Error('At least one field must be provided')
+    }
+
+    return result
+}
+
+function parseDeleteProjectInput(value: unknown): DeleteProjectInput {
+    return {
+        id: parseProjectId(value),
+    }
+}
+
 function parseIsoDate(value: unknown, fieldName: string): Date {
     if (typeof value !== 'string') {
         throw new Error(`${fieldName} must be an ISO date string`)
@@ -411,6 +539,47 @@ function registerIpcHandlers(): void {
             const input = parseDeleteTaskInput(value)
 
             await sephira.application.tasks.delete.execute(input)
+        },
+    )
+
+    ipcMain.handle('projects:list', async () => {
+        const projects = await sephira.application.projects.list.execute()
+
+        return projects.map((project) => toProjectDto(project))
+    })
+
+    ipcMain.handle(
+        'projects:create',
+        async (_event, value: unknown) => {
+            const input = parseCreateProjectInput(value)
+
+            const project = await sephira.application.projects.create.execute(
+                input,
+            )
+
+            return toProjectDto(project)
+        },
+    )
+
+    ipcMain.handle(
+        'projects:update',
+        async (_event, value: unknown) => {
+            const input = parseUpdateProjectInput(value)
+
+            const project = await sephira.application.projects.update.execute(
+                input,
+            )
+
+            return toProjectDto(project)
+        },
+    )
+
+    ipcMain.handle(
+        'projects:delete',
+        async (_event, value: unknown) => {
+            const input = parseDeleteProjectInput(value)
+
+            await sephira.application.projects.delete.execute(input)
         },
     )
 
