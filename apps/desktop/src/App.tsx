@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type {
     FocusSessionDTO,
+    ProjectDTO,
+    RelationDTO,
     TaskDTO,
     TaskPriority,
     TaskStatus,
@@ -77,6 +79,8 @@ function getLocalDate(): string {
 function App() {
     const [tasks, setTasks] = useState<TaskDTO[]>([])
     const [focusSessions, setFocusSessions] = useState<FocusSessionDTO[]>([])
+    const [projects, setProjects] = useState<ProjectDTO[]>([])
+    const [taskProjectRelations, setTaskProjectRelations] = useState<RelationDTO[]>([])
 
     const [searchQuery, setSearchQuery] = useState('')
     const [statusFilter, setStatusFilter] = useState<TaskStatus | 'all'>('all')
@@ -90,12 +94,14 @@ function App() {
     const [dueDate, setDueDate] = useState('')
     const [estimatedHours, setEstimatedHours] = useState('')
     const [estimatedMinutes, setEstimatedMinutes] = useState('')
+    const [selectedProjectId, setSelectedProjectId] = useState('')
 
     const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
     const [editTitle, setEditTitle] = useState('')
     const [editDescription, setEditDescription] = useState('')
     const [editPriority, setEditPriority] = useState<TaskPriority>('medium')
     const [editDueDate, setEditDueDate] = useState('')
+    const [editProjectId, setEditProjectId] = useState('')
     const [editEstimatedHours, setEditEstimatedHours] = useState('')
     const [editEstimatedMinutes, setEditEstimatedMinutes] = useState('')
 
@@ -112,21 +118,27 @@ function App() {
     useEffect(() => {
         async function initialize(): Promise<void> {
             try {
-                const [loadedTasks, loadedSessions, version] = await Promise.all([
+                const [
+                    loadedTasks,
+                    loadedSessions,
+                    version,
+                    loadedProjects,
+                    loadedRelations,
+                ] = await Promise.all([
                     window.sephira.listTasks(),
                     window.sephira.listFocusSessions(),
                     window.sephira.getAppVersion(),
+                    window.sephira.listProjects(),
+                    window.sephira.listRelations({ type: 'task_project' }),
                 ])
 
                 setTasks(loadedTasks)
                 setFocusSessions(loadedSessions)
                 setAppVersion(version)
+                setProjects(loadedProjects)
+                setTaskProjectRelations(loadedRelations)
             } catch (caughtError) {
-                setError(
-                    caughtError instanceof Error
-                        ? caughtError.message
-                        : 'Не удалось загрузить данные',
-                )
+                setError(caughtError instanceof Error ? caughtError.message : 'Не удалось загрузить данные')
             } finally {
                 setIsLoading(false)
             }
@@ -135,38 +147,51 @@ function App() {
         void initialize()
     }, [])
 
-    async function handleCreateTask(
-        event: FormEvent<HTMLFormElement>,
-    ): Promise<void> {
-        event.preventDefault()
+    async function updateTaskProjectRelation(taskId: string, projectId: string | null): Promise<void> {
+        const existingRelations = await window.sephira.listRelations({
+            entityId: taskId,
+            type: 'task_project',
+        })
+        const taskRelations = existingRelations.filter((relation) => relation.sourceId === taskId)
 
-        const normalizedTitle = title.trim()
+        let relationToKeep = projectId
+            ? taskRelations.find((relation) => relation.targetId === projectId)
+            : undefined
 
-        if (!normalizedTitle || isSubmitting) {
-            return
+        if (projectId && !relationToKeep) {
+            relationToKeep = await window.sephira.createRelation({
+                sourceId: taskId,
+                targetId: projectId,
+                type: 'task_project',
+            })
         }
 
-        const hours = estimatedHours.trim() === ''
-            ? 0
-            : Number(estimatedHours)
+        for (const relation of taskRelations) {
+            if (relation.id !== relationToKeep?.id) {
+                await window.sephira.deleteRelation({ id: relation.id })
+            }
+        }
 
-        const minutes = estimatedMinutes.trim() === ''
-            ? 0
-            : Number(estimatedMinutes)
+        setTaskProjectRelations(
+            await window.sephira.listRelations({ type: 'task_project' }),
+        )
+    }
 
-        if (
-            !Number.isSafeInteger(hours) ||
-            hours < 0 ||
-            !Number.isSafeInteger(minutes) ||
-            minutes < 0 ||
-            minutes > 59
-        ) {
+    async function handleCreateTask(event: FormEvent<HTMLFormElement>): Promise<void> {
+        event.preventDefault()
+        const normalizedTitle = title.trim()
+        if (!normalizedTitle || isSubmitting) return
+
+        const hours = estimatedHours.trim() === '' ? 0 : Number(estimatedHours)
+        const minutes = estimatedMinutes.trim() === '' ? 0 : Number(estimatedMinutes)
+
+        if (!Number.isSafeInteger(hours) || hours < 0 ||
+            !Number.isSafeInteger(minutes) || minutes < 0 || minutes > 59) {
             setError('Проверь плановое время задачи.')
             return
         }
 
         const estimatedDurationSeconds = hours * 3600 + minutes * 60
-
         if (!Number.isSafeInteger(estimatedDurationSeconds)) {
             setError('Указано слишком большое плановое время.')
             return
@@ -174,36 +199,35 @@ function App() {
 
         setIsSubmitting(true)
         setError('')
-
         try {
             const task = await window.sephira.createTask({
                 title: normalizedTitle,
                 description: description.trim() || undefined,
                 priority,
                 dueDate: dueDate || null,
-                estimatedDurationSeconds:
-                    estimatedDurationSeconds > 0
-                        ? estimatedDurationSeconds
-                        : null,
+                estimatedDurationSeconds: estimatedDurationSeconds > 0 ? estimatedDurationSeconds : null,
             })
 
-            setTasks((currentTasks) => [
-                task,
-                ...currentTasks,
-            ])
-
+            setTasks((currentTasks) => [task, ...currentTasks])
             setTitle('')
             setDescription('')
             setEstimatedHours('')
             setEstimatedMinutes('')
             setPriority('medium')
             setDueDate('')
+
+            const projectId = selectedProjectId
+            setSelectedProjectId('')
+            if (projectId) {
+                try {
+                    await updateTaskProjectRelation(task.id, projectId)
+                } catch (caughtError) {
+                    setError(`Задача создана, но не удалось назначить проект: ${caughtError instanceof Error ? caughtError.message : 'неизвестная ошибка'
+                        }`)
+                }
+            }
         } catch (caughtError) {
-            setError(
-                caughtError instanceof Error
-                    ? caughtError.message
-                    : 'Не удалось создать задачу',
-            )
+            setError(caughtError instanceof Error ? caughtError.message : 'Не удалось создать задачу')
         } finally {
             setIsSubmitting(false)
         }
@@ -217,6 +241,9 @@ function App() {
         setEditDescription(task.description)
         setEditPriority(task.priority)
         setEditDueDate(task.dueDate ?? '')
+        setEditProjectId(taskProjectRelations.find((relation) =>
+            relation.sourceId === task.id && relation.type === 'task_project',
+        )?.targetId ?? '')
         setEditEstimatedHours(
             estimate > 0 ? String(Math.floor(estimate / 3600)) : '',
         )
@@ -234,48 +261,30 @@ function App() {
         setEditDescription('')
         setEditPriority('medium')
         setEditDueDate('')
+        setEditProjectId('')
         setEditEstimatedHours('')
         setEditEstimatedMinutes('')
     }
 
-    async function handleEditTask(
-        event: FormEvent<HTMLFormElement>,
-        taskId: string,
-    ): Promise<void> {
+    async function handleEditTask(event: FormEvent<HTMLFormElement>, taskId: string): Promise<void> {
         event.preventDefault()
-
-        if (processingTaskId !== null) {
-            return
-        }
+        if (processingTaskId !== null) return
 
         const normalizedTitle = editTitle.trim()
-
         if (!normalizedTitle) {
             setError('Название задачи не может быть пустым.')
             return
         }
 
-        const hours = editEstimatedHours.trim() === ''
-            ? 0
-            : Number(editEstimatedHours)
-
-        const minutes = editEstimatedMinutes.trim() === ''
-            ? 0
-            : Number(editEstimatedMinutes)
-
-        if (
-            !Number.isSafeInteger(hours) ||
-            hours < 0 ||
-            !Number.isSafeInteger(minutes) ||
-            minutes < 0 ||
-            minutes > 59
-        ) {
+        const hours = editEstimatedHours.trim() === '' ? 0 : Number(editEstimatedHours)
+        const minutes = editEstimatedMinutes.trim() === '' ? 0 : Number(editEstimatedMinutes)
+        if (!Number.isSafeInteger(hours) || hours < 0 ||
+            !Number.isSafeInteger(minutes) || minutes < 0 || minutes > 59) {
             setError('Проверь плановое время задачи.')
             return
         }
 
         const estimatedDurationSeconds = hours * 3600 + minutes * 60
-
         if (!Number.isSafeInteger(estimatedDurationSeconds)) {
             setError('Указано слишком большое плановое время.')
             return
@@ -283,7 +292,6 @@ function App() {
 
         setProcessingTaskId(taskId)
         setError('')
-
         try {
             const updatedTask = await window.sephira.updateTask({
                 id: taskId,
@@ -291,25 +299,17 @@ function App() {
                 description: editDescription.trim(),
                 priority: editPriority,
                 dueDate: editDueDate || null,
-                estimatedDurationSeconds:
-                    estimatedDurationSeconds > 0
-                        ? estimatedDurationSeconds
-                        : null,
+                estimatedDurationSeconds: estimatedDurationSeconds > 0 ? estimatedDurationSeconds : null,
             })
 
-            setTasks((currentTasks) =>
-                currentTasks.map((task) =>
-                    task.id === updatedTask.id ? updatedTask : task,
-                ),
-            )
+            setTasks((currentTasks) => currentTasks.map((task) =>
+                task.id === updatedTask.id ? updatedTask : task,
+            ))
 
+            await updateTaskProjectRelation(taskId, editProjectId || null)
             cancelEditingTask()
         } catch (caughtError) {
-            setError(
-                caughtError instanceof Error
-                    ? caughtError.message
-                    : 'Не удалось сохранить изменения задачи',
-            )
+            setError(caughtError instanceof Error ? caughtError.message : 'Не удалось сохранить изменения задачи')
         } finally {
             setProcessingTaskId(null)
         }
@@ -347,6 +347,7 @@ function App() {
             setProcessingTaskId(null)
         }
     }
+
     async function handleDeleteTask(taskId: string): Promise<void> {
         if (processingTaskId !== null) {
             return
@@ -777,6 +778,18 @@ function App() {
                                                 disabled={isSubmitting}
                                             />
                                         </label>
+
+                                        <label>
+                                            <span>Проект</span>
+                                            <select value={selectedProjectId}
+                                                onChange={(event) => setSelectedProjectId(event.target.value)}
+                                                disabled={isSubmitting}>
+                                                <option value="">Без проекта</option>
+                                                {projects.filter((project) => project.status !== 'archived').map((project) => (
+                                                    <option key={project.id} value={project.id}>{project.title}</option>
+                                                ))}
+                                            </select>
+                                        </label>
                                     </div>
 
                                     <div className="task-estimate-fields">
@@ -1075,6 +1088,18 @@ function App() {
                                                                     />
                                                                 </label>
 
+                                                                <label>
+                                                                    <span>Проект</span>
+                                                                    <select value={editProjectId}
+                                                                        onChange={(event) => setEditProjectId(event.target.value)}
+                                                                        disabled={isProcessing}>
+                                                                        <option value="">Без проекта</option>
+                                                                        {projects.filter((project) => project.status !== 'archived').map((project) => (
+                                                                            <option key={project.id} value={project.id}>{project.title}</option>
+                                                                        ))}
+                                                                    </select>
+                                                                </label>
+
                                                                 {editDueDate && (
                                                                     <button
                                                                         className="task-delete-button"
@@ -1168,9 +1193,9 @@ function App() {
                                                                 {task.dueDate && (
                                                                     <span
                                                                         className={`task-due-date ${task.dueDate < getLocalDate() &&
-                                                                                task.status !== 'completed'
-                                                                                ? 'task-overdue'
-                                                                                : ''
+                                                                            task.status !== 'completed'
+                                                                            ? 'task-overdue'
+                                                                            : ''
                                                                             }`}
                                                                     >
                                                                         ◷ {formatDueDate(task.dueDate)}

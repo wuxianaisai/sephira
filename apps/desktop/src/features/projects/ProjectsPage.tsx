@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 
-import type {
-    FormEvent,
-} from 'react'
+import type { FormEvent } from 'react'
 
 import type {
     ProjectDTO,
     ProjectStatus,
+    RelationDTO,
+    TaskDTO,
 } from '../../electron'
 
 import './ProjectsPage.css'
@@ -22,6 +22,16 @@ function getProjectStatusLabel(status: ProjectStatus): string {
     return labels[status]
 }
 
+function getTaskStatusLabel(status: TaskDTO['status']): string {
+    const labels: Record<TaskDTO['status'], string> = {
+        todo: 'К выполнению',
+        in_progress: 'В процессе',
+        completed: 'Завершена',
+    }
+
+    return labels[status]
+}
+
 function formatProjectDate(value: string): string {
     return new Intl.DateTimeFormat('ru-RU', {
         day: 'numeric',
@@ -32,6 +42,8 @@ function formatProjectDate(value: string): string {
 
 function ProjectsPage() {
     const [projects, setProjects] = useState<ProjectDTO[]>([])
+    const [tasks, setTasks] = useState<TaskDTO[]>([])
+    const [relations, setRelations] = useState<RelationDTO[]>([])
 
     const [title, setTitle] = useState('')
     const [description, setDescription] = useState('')
@@ -49,31 +61,49 @@ function ProjectsPage() {
     useEffect(() => {
         let isActive = true
 
-        window.sephira.listProjects()
-            .then((loadedProjects) => {
-                if (isActive) {
-                    setProjects(loadedProjects)
+        async function loadData(): Promise<void> {
+            try {
+                const [
+                    loadedProjects,
+                    loadedTasks,
+                    loadedRelations,
+                ] = await Promise.all([
+                    window.sephira.listProjects(),
+                    window.sephira.listTasks(),
+                    window.sephira.listRelations({
+                        type: 'task_project',
+                    }),
+                ])
+
+                if (!isActive) {
+                    return
                 }
-            })
-            .catch((caughtError: unknown) => {
+
+                setProjects(loadedProjects)
+                setTasks(loadedTasks)
+                setRelations(loadedRelations)
+            } catch (caughtError) {
                 if (isActive) {
                     setError(
                         caughtError instanceof Error
                             ? caughtError.message
-                            : 'Не удалось загрузить проекты',
+                            : 'Не удалось загрузить данные проектов',
                     )
                 }
-            })
-            .finally(() => {
+            } finally {
                 if (isActive) {
                     setIsLoading(false)
                 }
-            })
+            }
+        }
+
+        void loadData()
 
         return () => {
             isActive = false
         }
     }, [])
+
     async function handleCreateProject(
         event: FormEvent<HTMLFormElement>,
     ): Promise<void> {
@@ -202,6 +232,14 @@ function ProjectsPage() {
                 ),
             )
 
+            setRelations((currentRelations) =>
+                currentRelations.filter(
+                    (relation) =>
+                        relation.sourceId !== projectId &&
+                        relation.targetId !== projectId,
+                ),
+            )
+
             if (editingProjectId === projectId) {
                 cancelEditing()
             }
@@ -216,12 +254,37 @@ function ProjectsPage() {
         }
     }
 
+    function getProjectTasks(projectId: string): TaskDTO[] {
+        const taskIds = new Set(
+            relations
+                .filter((relation) =>
+                    relation.type === 'task_project' &&
+                    relation.targetId === projectId,
+                )
+                .map((relation) => relation.sourceId),
+        )
+
+        return tasks.filter((task) => taskIds.has(task.id))
+    }
+
     const activeCount = projects.filter(
         (project) => project.status === 'active',
     ).length
 
     const completedCount = projects.filter(
         (project) => project.status === 'completed',
+    ).length
+
+    const linkedTaskCount = relations.filter(
+        (relation) => relation.type === 'task_project',
+    ).length
+
+    const completedTaskCount = tasks.filter((task) =>
+        task.status === 'completed' &&
+        relations.some((relation) =>
+            relation.type === 'task_project' &&
+            relation.sourceId === task.id,
+        ),
     ).length
 
     return (
@@ -277,8 +340,40 @@ function ProjectsPage() {
             <section className="projects-section">
                 <div className="section-heading">
                     <div>
+                        <h2>Задачи проектов</h2>
+                        <p>
+                            Общий прогресс связанных задач.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="project-task-summary">
+                    <div>
+                        <span>ЗАДАЧ В ПРОЕКТАХ</span>
+                        <strong>{linkedTaskCount}</strong>
+                    </div>
+
+                    <div>
+                        <span>ЗАВЕРШЕНО</span>
+                        <strong>{completedTaskCount}</strong>
+                    </div>
+
+                    <div>
+                        <span>ОСТАЛОСЬ</span>
+                        <strong>
+                            {Math.max(linkedTaskCount - completedTaskCount, 0)}
+                        </strong>
+                    </div>
+                </div>
+            </section>
+
+            <section className="projects-section">
+                <div className="section-heading">
+                    <div>
                         <h2>Новый проект</h2>
-                        <p>Создай отдельное пространство для работы.</p>
+                        <p>
+                            Создай отдельное пространство для работы.
+                        </p>
                     </div>
                 </div>
 
@@ -326,7 +421,9 @@ function ProjectsPage() {
                 <div className="section-heading">
                     <div>
                         <h2>Мои проекты</h2>
-                        <p>Все созданные проекты и их текущее состояние.</p>
+                        <p>
+                            Проекты, их задачи и текущее состояние.
+                        </p>
                     </div>
 
                     <span className="section-counter">
@@ -352,6 +449,18 @@ function ProjectsPage() {
                             const isEditing = editingProjectId === project.id
                             const isProcessing = processingProjectId === project.id
                             const isAnyProcessing = processingProjectId !== null
+
+                            const projectTasks = getProjectTasks(project.id)
+
+                            const projectCompletedCount = projectTasks.filter(
+                                (task) => task.status === 'completed',
+                            ).length
+
+                            const projectProgress = projectTasks.length > 0
+                                ? Math.round(
+                                    (projectCompletedCount / projectTasks.length) * 100,
+                                )
+                                : 0
 
                             return (
                                 <article
@@ -459,6 +568,71 @@ function ProjectsPage() {
                                                         Описание отсутствует
                                                     </p>
                                                 )}
+
+                                                <div className="project-progress">
+                                                    <div className="project-progress-heading">
+                                                        <span>Прогресс проекта</span>
+                                                        <strong>{projectProgress}%</strong>
+                                                    </div>
+
+                                                    <div className="project-progress-track">
+                                                        <div
+                                                            className="project-progress-value"
+                                                            style={{
+                                                                width: `${projectProgress}%`,
+                                                            }}
+                                                        />
+                                                    </div>
+
+                                                    <span className="project-progress-caption">
+                                                        {projectCompletedCount} из {projectTasks.length} задач завершено
+                                                    </span>
+                                                </div>
+
+                                                <div className="project-tasks">
+                                                    <div className="project-tasks-heading">
+                                                        <strong>Задачи проекта</strong>
+                                                        <span>{projectTasks.length}</span>
+                                                    </div>
+
+                                                    {projectTasks.length === 0 ? (
+                                                        <p className="project-no-tasks">
+                                                            Пока нет назначенных задач.
+                                                            Добавь задачу и выбери этот проект.
+                                                        </p>
+                                                    ) : (
+                                                        <div className="project-task-list">
+                                                            {projectTasks.map((task) => (
+                                                                <div
+                                                                    className="project-task-item"
+                                                                    key={task.id}
+                                                                >
+                                                                    <div className={`project-task-status project-task-status-${task.status}`}>
+                                                                        {task.status === 'completed'
+                                                                            ? '✓'
+                                                                            : task.status === 'in_progress'
+                                                                                ? '◷'
+                                                                                : '○'}
+                                                                    </div>
+
+                                                                    <div className="project-task-info">
+                                                                        <strong>{task.title}</strong>
+
+                                                                        {task.dueDate && (
+                                                                            <span>
+                                                                                Срок: {formatProjectDate(`${task.dueDate}T00:00:00`)}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+
+                                                                    <span className={`project-task-label project-task-label-${task.status}`}>
+                                                                        {getTaskStatusLabel(task.status)}
+                                                                    </span>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
 
                                                 <span className="project-created">
                                                     Создан: {formatProjectDate(project.createdAt)}
