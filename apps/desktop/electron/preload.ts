@@ -6,9 +6,12 @@ import {
 import type {
     CreateFocusSessionInput,
     CreateProjectInput,
+    CreateRelationInput,
     CreateTaskInput,
     DeleteProjectInput,
+    DeleteRelationInput,
     DeleteTaskInput,
+    ListRelationsInput,
     SephiraAPI,
     UpdateProjectInput,
     UpdateTaskInput,
@@ -54,6 +57,18 @@ const sephiraAPI: SephiraAPI = {
 
     deleteProject: (input: DeleteProjectInput) => {
         return ipcRenderer.invoke('projects:delete', input)
+    },
+
+    listRelations: (input?: ListRelationsInput) => {
+        return ipcRenderer.invoke('relations:list', input)
+    },
+
+    createRelation: (input: CreateRelationInput) => {
+        return ipcRenderer.invoke('relations:create', input)
+    },
+
+    deleteRelation: (input: DeleteRelationInput) => {
+        return ipcRenderer.invoke('relations:delete', input)
     },
 
     listFocusSessions: () => {

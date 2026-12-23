@@ -10,10 +10,11 @@ import type {
 
 import FocusPage from './features/focus/FocusPage'
 import TaskDetailsPage from './features/tasks/TaskDetailsPage'
+import ProjectsPage from './features/projects/ProjectsPage'
 
 import './App.css'
 
-type AppPage = 'tasks' | 'focus' | 'task-details'
+type AppPage = 'tasks' | 'focus' | 'task-details' | 'projects'
 
 type DeadlineFilter = 'all' | 'overdue' | 'today' | 'upcoming' | 'none'
 
@@ -346,7 +347,6 @@ function App() {
             setProcessingTaskId(null)
         }
     }
-
     async function handleDeleteTask(taskId: string): Promise<void> {
         if (processingTaskId !== null) {
             return
@@ -548,7 +548,11 @@ function App() {
                         <span className="nav-count">{tasks.length}</span>
                     </button>
 
-                    <button className="nav-item" type="button" disabled>
+                    <button
+                        className={`nav-item ${currentPage === 'projects' ? 'active' : ''}`}
+                        type="button"
+                        onClick={() => setCurrentPage('projects')}
+                    >
                         <span className="nav-icon">▦</span>
                         <span>Проекты</span>
                     </button>
@@ -603,9 +607,11 @@ function App() {
                         Workspace <span>/</span>
                         {currentPage === 'focus'
                             ? 'Фокус'
-                            : currentPage === 'task-details' && selectedTask
-                                ? selectedTask.title
-                                : 'Мои задачи'}
+                            : currentPage === 'projects'
+                                ? 'Проекты'
+                                : currentPage === 'task-details' && selectedTask
+                                    ? selectedTask.title
+                                    : 'Мои задачи'}
                     </div>
 
                     <div className="topbar-right">
@@ -645,6 +651,10 @@ function App() {
                                 setCurrentPage('tasks')
                             }}
                         />
+                    </div>
+                ) : currentPage === 'projects' ? (
+                    <div className="page-content">
+                        <ProjectsPage />
                     </div>
                 ) : (
                     <div className="page-content">
@@ -1157,16 +1167,15 @@ function App() {
 
                                                                 {task.dueDate && (
                                                                     <span
-                                                                        className={`task-due-date ${
-                                                                            task.dueDate < getLocalDate() &&
-                                                                            task.status !== 'completed'
+                                                                        className={`task-due-date ${task.dueDate < getLocalDate() &&
+                                                                                task.status !== 'completed'
                                                                                 ? 'task-overdue'
                                                                                 : ''
-                                                                        }`}
+                                                                            }`}
                                                                     >
                                                                         ◷ {formatDueDate(task.dueDate)}
                                                                         {task.dueDate < getLocalDate() &&
-                                                                        task.status !== 'completed'
+                                                                            task.status !== 'completed'
                                                                             ? ' · Просрочена'
                                                                             : ''}
                                                                     </span>

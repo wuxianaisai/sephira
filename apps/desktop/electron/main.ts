@@ -1,4 +1,3 @@
-
 import {
     app,
     BrowserWindow,
@@ -16,6 +15,7 @@ import type {
     EntityId,
     Project,
     ProjectStatus,
+    Relation,
     TaskPriority,
     TaskStatus,
 } from '@sephira/core'
@@ -93,6 +93,23 @@ interface DeleteProjectInput {
     id: EntityId
 }
 
+interface CreateRelationInput {
+    sourceId: EntityId
+    targetId: EntityId
+    type: string
+}
+
+interface ListRelationsInput {
+    entityId?: EntityId
+    sourceId?: EntityId
+    targetId?: EntityId
+    type?: string
+}
+
+interface DeleteRelationInput {
+    id: EntityId
+}
+
 interface CreateFocusSessionInput {
     taskId?: EntityId | null
     startedAt: Date
@@ -122,6 +139,16 @@ function toProjectDto(project: Project) {
         status: project.status,
         createdAt: project.createdAt.toISOString(),
         updatedAt: project.updatedAt.toISOString(),
+    }
+}
+
+function toRelationDto(relation: Relation) {
+    return {
+        id: relation.id,
+        sourceId: relation.sourceId,
+        targetId: relation.targetId,
+        type: relation.type,
+        createdAt: relation.createdAt.toISOString(),
     }
 }
 
@@ -430,6 +457,115 @@ function parseDeleteProjectInput(value: unknown): DeleteProjectInput {
     }
 }
 
+function parseCreateRelationInput(
+    value: unknown,
+): CreateRelationInput {
+    const input = parseObject(value)
+
+    if (
+        typeof input.sourceId !== 'string' ||
+        input.sourceId.trim().length === 0
+    ) {
+        throw new Error('Relation source ID is required')
+    }
+
+    if (
+        typeof input.targetId !== 'string' ||
+        input.targetId.trim().length === 0
+    ) {
+        throw new Error('Relation target ID is required')
+    }
+
+    if (
+        typeof input.type !== 'string' ||
+        input.type.trim().length === 0 ||
+        input.type.trim().length > 100
+    ) {
+        throw new Error('Relation type must contain 1-100 characters')
+    }
+
+    return {
+        sourceId: toEntityId(input.sourceId.trim()),
+        targetId: toEntityId(input.targetId.trim()),
+        type: input.type.trim(),
+    }
+}
+
+function parseListRelationsInput(
+    value: unknown,
+): ListRelationsInput {
+    if (value === undefined || value === null) {
+        return {}
+    }
+
+    const input = parseObject(value)
+
+    const result: ListRelationsInput = {}
+
+    if (input.entityId !== undefined) {
+        if (
+            typeof input.entityId !== 'string' ||
+            input.entityId.trim().length === 0
+        ) {
+            throw new Error('Entity ID must be a non-empty string')
+        }
+
+        result.entityId = toEntityId(input.entityId.trim())
+    }
+
+    if (input.sourceId !== undefined) {
+        if (
+            typeof input.sourceId !== 'string' ||
+            input.sourceId.trim().length === 0
+        ) {
+            throw new Error('Source ID must be a non-empty string')
+        }
+
+        result.sourceId = toEntityId(input.sourceId.trim())
+    }
+
+    if (input.targetId !== undefined) {
+        if (
+            typeof input.targetId !== 'string' ||
+            input.targetId.trim().length === 0
+        ) {
+            throw new Error('Target ID must be a non-empty string')
+        }
+
+        result.targetId = toEntityId(input.targetId.trim())
+    }
+
+    if (input.type !== undefined) {
+        if (
+            typeof input.type !== 'string' ||
+            input.type.trim().length === 0
+        ) {
+            throw new Error('Relation type must be a non-empty string')
+        }
+
+        result.type = input.type.trim()
+    }
+
+    return result
+}
+
+function parseDeleteRelationInput(
+    value: unknown,
+): DeleteRelationInput {
+    const input = parseObject(value)
+
+    if (
+        typeof input.id !== 'string' ||
+        input.id.trim().length === 0
+    ) {
+        throw new Error('Relation ID is required')
+    }
+
+    return {
+        id: toEntityId(input.id.trim()),
+    }
+}
+
 function parseIsoDate(value: unknown, fieldName: string): Date {
     if (typeof value !== 'string') {
         throw new Error(`${fieldName} must be an ISO date string`)
@@ -580,6 +716,41 @@ function registerIpcHandlers(): void {
             const input = parseDeleteProjectInput(value)
 
             await sephira.application.projects.delete.execute(input)
+        },
+    )
+
+    ipcMain.handle(
+        'relations:list',
+        async (_event, value: unknown) => {
+            const input = parseListRelationsInput(value)
+
+            const relations = await sephira.application.relations.list.execute(
+                input,
+            )
+
+            return relations.map((relation) => toRelationDto(relation))
+        },
+    )
+
+    ipcMain.handle(
+        'relations:create',
+        async (_event, value: unknown) => {
+            const input = parseCreateRelationInput(value)
+
+            const relation = await sephira.application.relations.create.execute(
+                input,
+            )
+
+            return toRelationDto(relation)
+        },
+    )
+
+    ipcMain.handle(
+        'relations:delete',
+        async (_event, value: unknown) => {
+            const input = parseDeleteRelationInput(value)
+
+            await sephira.application.relations.delete.execute(input)
         },
     )
 

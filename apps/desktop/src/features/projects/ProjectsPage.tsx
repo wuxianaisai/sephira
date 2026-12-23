@@ -46,25 +46,34 @@ function ProjectsPage() {
     const [processingProjectId, setProcessingProjectId] = useState<string | null>(null)
     const [error, setError] = useState('')
 
-    async function loadProjects(): Promise<void> {
-        try {
-            const loadedProjects = await window.sephira.listProjects()
-            setProjects(loadedProjects)
-        } catch (caughtError) {
-            setError(
-                caughtError instanceof Error
-                    ? caughtError.message
-                    : 'Не удалось загрузить проекты',
-            )
-        } finally {
-            setIsLoading(false)
-        }
-    }
-
     useEffect(() => {
-        void loadProjects()
-    }, [])
+        let isActive = true
 
+        window.sephira.listProjects()
+            .then((loadedProjects) => {
+                if (isActive) {
+                    setProjects(loadedProjects)
+                }
+            })
+            .catch((caughtError: unknown) => {
+                if (isActive) {
+                    setError(
+                        caughtError instanceof Error
+                            ? caughtError.message
+                            : 'Не удалось загрузить проекты',
+                    )
+                }
+            })
+            .finally(() => {
+                if (isActive) {
+                    setIsLoading(false)
+                }
+            })
+
+        return () => {
+            isActive = false
+        }
+    }, [])
     async function handleCreateProject(
         event: FormEvent<HTMLFormElement>,
     ): Promise<void> {

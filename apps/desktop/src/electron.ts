@@ -67,6 +67,29 @@ export interface DeleteProjectInput {
     id: string
 }
 
+export interface RelationDTO {
+    id: string
+    sourceId: string
+    targetId: string
+    type: string
+    createdAt: string
+}
+
+export interface CreateRelationInput {
+    sourceId: string
+    targetId: string
+    type: string
+}
+
+export interface ListRelationsInput {
+    entityId?: string
+    type?: string
+}
+
+export interface DeleteRelationInput {
+    id: string
+}
+
 export interface FocusSessionDTO {
     id: string
     taskId: string | null
@@ -104,6 +127,18 @@ export interface SephiraAPI {
     updateProject(input: UpdateProjectInput): Promise<ProjectDTO>
 
     deleteProject(input: DeleteProjectInput): Promise<void>
+
+    listRelations(
+        input?: ListRelationsInput,
+    ): Promise<RelationDTO[]>
+
+    createRelation(
+        input: CreateRelationInput,
+    ): Promise<RelationDTO>
+
+    deleteRelation(
+        input: DeleteRelationInput,
+    ): Promise<void>
 
     listFocusSessions(): Promise<FocusSessionDTO[]>
 
