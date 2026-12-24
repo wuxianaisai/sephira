@@ -109,6 +109,8 @@ function App() {
     const [currentPage, setCurrentPage] = useState<AppPage>('tasks')
     const [focusTaskId, setFocusTaskId] = useState<string | null>(null)
     const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+    const [focusReturnPage, setFocusReturnPage] = useState<AppPage>('tasks')
+    const [taskDetailsReturnPage, setTaskDetailsReturnPage] = useState<AppPage>('tasks')
 
     const [isLoading, setIsLoading] = useState(true)
     const [isSubmitting, setIsSubmitting] = useState(false)
@@ -384,13 +386,21 @@ function App() {
         }
     }
 
-    function openFocusForTask(taskId: string): void {
+    function openFocusForTask(
+        taskId: string,
+        returnPage: AppPage = currentPage,
+    ): void {
         setFocusTaskId(taskId)
+        setFocusReturnPage(returnPage)
         setCurrentPage('focus')
     }
 
-    function openTaskDetails(taskId: string): void {
+    function openTaskDetails(
+        taskId: string,
+        returnPage: AppPage = currentPage,
+    ): void {
         setSelectedTaskId(taskId)
+        setTaskDetailsReturnPage(returnPage)
         setCurrentPage('task-details')
     }
 
@@ -406,7 +416,7 @@ function App() {
             )
         }
 
-        setCurrentPage('tasks')
+        setCurrentPage(focusReturnPage)
         setFocusTaskId(null)
     }
 
@@ -448,6 +458,7 @@ function App() {
                     .toLocaleLowerCase('ru')
 
                 if (!searchableText.includes(normalizedSearch)) {
+
                     return false
                 }
             }
@@ -644,9 +655,9 @@ function App() {
                             sessions={focusSessions}
                             onBack={() => {
                                 setSelectedTaskId(null)
-                                setCurrentPage('tasks')
+                                setCurrentPage(taskDetailsReturnPage)
                             }}
-                            onFocus={() => openFocusForTask(selectedTask.id)}
+                            onFocus={() => openFocusForTask(selectedTask.id, 'task-details')}
                             onEdit={() => {
                                 startEditingTask(selectedTask)
                                 setCurrentPage('tasks')
@@ -655,7 +666,14 @@ function App() {
                     </div>
                 ) : currentPage === 'projects' ? (
                     <div className="page-content">
-                        <ProjectsPage />
+                        <ProjectsPage
+                            onOpenTaskDetails={(taskId) => {
+                                openTaskDetails(taskId, 'projects')
+                            }}
+                            onStartFocus={(taskId) => {
+                                openFocusForTask(taskId, 'projects')
+                            }}
+                        />
                     </div>
                 ) : (
                     <div className="page-content">
@@ -898,6 +916,7 @@ function App() {
                                                 onChange={(event) => {
                                                     setDeadlineFilter(
                                                         event.target.value as DeadlineFilter,
+
                                                     )
                                                 }}
                                             >

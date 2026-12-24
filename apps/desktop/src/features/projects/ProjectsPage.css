@@ -514,3 +514,66 @@
         margin-left: 33px;
     }
 }
+
+.project-task-title-button {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #d4c8b3;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+    transition: color 0.2s ease;
+}
+
+.project-task-title-button:hover {
+    color: #c2a36a;
+}
+
+.project-task-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.project-task-action-button {
+    min-height: 27px;
+    padding: 5px 8px;
+    border: 1px solid #39342a;
+    border-radius: 3px;
+    background: transparent;
+    color: #aaa49a;
+    font-family: inherit;
+    font-size: 9px;
+    cursor: pointer;
+    transition:
+        color 0.2s ease,
+        border-color 0.2s ease,
+        background 0.2s ease;
+}
+
+.project-task-action-button:hover {
+    border-color: #9d814c;
+    background: #211c13;
+    color: #c2a36a;
+}
+
+.project-task-focus-button {
+    border-color: #51432c;
+    color: #c2a36a;
+}
+
+@media (max-width: 650px) {
+    .project-task-actions {
+        width: 100%;
+        margin-left: 33px;
+    }
+
+    .project-task-actions button {
+        flex: 1;
+    }
+}

@@ -1,0 +1,466 @@
+.today-page {
+    width: 100%;
+}
+
+.today-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 38px;
+}
+
+.today-heading h1 {
+    margin: 0;
+    color: #eeeae2;
+    font-family: Georgia, serif;
+    font-size: 38px;
+    font-weight: 400;
+    letter-spacing: -1px;
+}
+
+.today-heading p {
+    margin-top: 12px;
+    color: #858078;
+    font-size: 12px;
+}
+
+.today-date {
+    padding-bottom: 3px;
+    color: #99938a;
+    font-size: 11px;
+    text-transform: capitalize;
+}
+
+.today-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 42px;
+}
+
+.today-stat {
+    min-height: 125px;
+    display: flex;
+    flex-direction: column;
+    padding: 19px 20px;
+    border: 1px solid #292722;
+    border-radius: 5px;
+    background: #11110f;
+}
+
+.today-stat-label {
+    color: #817b70;
+    font-size: 9px;
+    letter-spacing: 1.3px;
+}
+
+.today-stat strong {
+    margin-top: 13px;
+    color: #e5d5b3;
+    font-family: Georgia, serif;
+    font-size: 27px;
+    font-weight: 400;
+}
+
+.today-stat strong.today-stat-warning {
+    color: #d58a77;
+}
+
+.today-stat-caption {
+    margin-top: 5px;
+    color: #6e6a63;
+    font-size: 10px;
+}
+
+.today-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.85fr);
+    align-items: start;
+    gap: 24px;
+}
+
+.today-section {
+    min-width: 0;
+}
+
+.today-section-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 19px;
+}
+
+.today-section-heading h2 {
+    margin: 0;
+    color: #e8e5df;
+    font-family: Georgia, serif;
+    font-size: 21px;
+    font-weight: 400;
+}
+
+.today-section-heading p {
+    margin-top: 7px;
+    color: #77736c;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.today-section-count {
+    flex-shrink: 0;
+    color: #8c7955;
+    font-size: 9px;
+    letter-spacing: 1px;
+}
+
+.today-task-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.today-task-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    min-height: 105px;
+    padding: 15px 17px;
+    border: 1px solid #292722;
+    border-radius: 5px;
+    background: #11110f;
+    transition: border-color 0.2s ease;
+}
+
+.today-task-card:hover {
+    border-color: #49402f;
+}
+
+.today-task-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.today-task-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+.today-task-title {
+    max-width: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #e3ded4;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.today-task-title:hover {
+    color: #d4af70;
+}
+
+.today-priority {
+    padding: 3px 6px;
+    border: 1px solid #39352e;
+    border-radius: 3px;
+    color: #9c9589;
+    font-size: 9px;
+}
+
+.today-priority-low {
+    color: #91a68d;
+    border-color: #354438;
+}
+
+.today-priority-medium {
+    color: #a9a092;
+}
+
+.today-priority-high {
+    color: #c9a36b;
+    border-color: #59472c;
+}
+
+.today-priority-urgent {
+    color: #d58a77;
+    border-color: #633c36;
+}
+
+.today-task-description {
+    margin-top: 6px;
+    overflow: hidden;
+    color: #858078;
+    font-size: 10px;
+    line-height: 1.5;
+    text-overflow: ellipsis;
+}
+
+.today-task-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 11px;
+    margin-top: 9px;
+}
+
+.today-task-deadline,
+.today-task-status {
+    color: #77736c;
+    font-size: 9px;
+}
+
+.today-task-overdue {
+    color: #d58a77;
+}
+
+.today-task-actions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 7px;
+}
+
+.today-focus-button,
+.today-open-button {
+    min-height: 31px;
+    padding: 0 10px;
+    border: 1px solid #39352e;
+    border-radius: 3px;
+    background: transparent;
+    color: #a9a092;
+    font-family: inherit;
+    font-size: 10px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.today-focus-button {
+    border-color: #6b5733;
+    color: #d4af70;
+}
+
+.today-focus-button:hover {
+    background: #241e13;
+    border-color: #a78b54;
+}
+
+.today-open-button:hover {
+    border-color: #6b5733;
+    color: #d4af70;
+}
+
+.today-empty {
+    min-height: 250px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 11px;
+    padding: 30px;
+    border: 1px dashed #302d27;
+    border-radius: 5px;
+    color: #77736c;
+    text-align: center;
+}
+
+.today-empty-icon {
+    color: #a78b54;
+    font-size: 29px;
+}
+
+.today-empty strong {
+    color: #c8c0b3;
+    font-family: Georgia, serif;
+    font-size: 16px;
+    font-weight: 400;
+}
+
+.today-empty p {
+    max-width: 300px;
+    color: #77736c;
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.today-empty button,
+.today-all-tasks-button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border: 1px solid #51432c;
+    border-radius: 3px;
+    background: transparent;
+    color: #d4af70;
+    font-family: inherit;
+    font-size: 10px;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.today-empty button:hover,
+.today-all-tasks-button:hover {
+    background: #1d1912;
+}
+
+.today-all-tasks-button {
+    margin-top: 14px;
+}
+
+.today-all-tasks-button span {
+    font-size: 14px;
+}
+
+.today-side-column {
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+}
+
+.today-focus-summary {
+    padding: 18px;
+    border: 1px solid #292722;
+    border-radius: 5px;
+    background: #11110f;
+}
+
+.today-focus-total {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-top: 25px;
+}
+
+.today-focus-total span {
+    color: #817b70;
+    font-size: 9px;
+    letter-spacing: 1.3px;
+}
+
+.today-focus-total strong {
+    color: #e5d5b3;
+    font-family: Georgia, serif;
+    font-size: 31px;
+    font-weight: 400;
+}
+
+.today-focus-session-count {
+    margin-top: 9px;
+    color: #77736c;
+    font-size: 10px;
+}
+
+.today-session-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.today-session-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid #292722;
+    border-radius: 5px;
+    background: #11110f;
+}
+
+.today-session-icon {
+    width: 29px;
+    height: 29px;
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    border: 1px solid #51432c;
+    border-radius: 50%;
+    color: #d4af70;
+    font-size: 13px;
+}
+
+.today-session-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.today-session-info strong {
+    overflow: hidden;
+    color: #d9d3c8;
+    font-size: 10px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.today-session-info span {
+    color: #77736c;
+    font-size: 9px;
+}
+
+.today-session-duration {
+    flex-shrink: 0;
+    color: #c9b181;
+    font-size: 10px;
+}
+
+.today-session-empty {
+    padding: 18px;
+    border: 1px dashed #302d27;
+    border-radius: 5px;
+    color: #77736c;
+    font-size: 10px;
+    line-height: 1.6;
+}
+
+@media (max-width: 1050px) {
+    .today-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .today-side-column {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+    }
+}
+
+@media (max-width: 720px) {
+    .today-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 14px;
+    }
+
+    .today-stats {
+        grid-template-columns: 1fr;
+    }
+
+    .today-side-column {
+        grid-template-columns: 1fr;
+    }
+
+    .today-task-card {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .today-task-actions {
+        width: 100%;
+    }
+
+    .today-focus-button,
+    .today-open-button {
+        flex: 1;
+    }
+}

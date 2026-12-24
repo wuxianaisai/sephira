@@ -11,6 +11,11 @@ import type {
 
 import './ProjectsPage.css'
 
+interface ProjectsPageProps {
+    onOpenTaskDetails: (taskId: string) => void
+    onStartFocus: (taskId: string) => void
+}
+
 function getProjectStatusLabel(status: ProjectStatus): string {
     const labels: Record<ProjectStatus, string> = {
         active: 'Активный',
@@ -40,7 +45,10 @@ function formatProjectDate(value: string): string {
     }).format(new Date(value))
 }
 
-function ProjectsPage() {
+function ProjectsPage({
+    onOpenTaskDetails,
+    onStartFocus,
+}: ProjectsPageProps) {
     const [projects, setProjects] = useState<ProjectDTO[]>([])
     const [tasks, setTasks] = useState<TaskDTO[]>([])
     const [relations, setRelations] = useState<RelationDTO[]>([])
@@ -616,7 +624,13 @@ function ProjectsPage() {
                                                                     </div>
 
                                                                     <div className="project-task-info">
-                                                                        <strong>{task.title}</strong>
+                                                                        <button
+                                                                            className="project-task-title-button"
+                                                                            type="button"
+                                                                            onClick={() => onOpenTaskDetails(task.id)}
+                                                                        >
+                                                                            {task.title}
+                                                                        </button>
 
                                                                         {task.dueDate && (
                                                                             <span>
@@ -628,6 +642,24 @@ function ProjectsPage() {
                                                                     <span className={`project-task-label project-task-label-${task.status}`}>
                                                                         {getTaskStatusLabel(task.status)}
                                                                     </span>
+
+                                                                    <div className="project-task-actions">
+                                                                        <button
+                                                                            className="project-task-action-button"
+                                                                            type="button"
+                                                                            onClick={() => onOpenTaskDetails(task.id)}
+                                                                        >
+                                                                            Открыть
+                                                                        </button>
+
+                                                                        <button
+                                                                            className="project-task-action-button project-task-focus-button"
+                                                                            type="button"
+                                                                            onClick={() => onStartFocus(task.id)}
+                                                                        >
+                                                                            ◷ Фокус
+                                                                        </button>
+                                                                    </div>
                                                                 </div>
                                                             ))}
                                                         </div>
