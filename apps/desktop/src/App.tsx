@@ -13,10 +13,11 @@ import type {
 import FocusPage from './features/focus/FocusPage'
 import TaskDetailsPage from './features/tasks/TaskDetailsPage'
 import ProjectsPage from './features/projects/ProjectsPage'
+import TodayPage from './features/today/TodayPage'
 
 import './App.css'
 
-type AppPage = 'tasks' | 'focus' | 'task-details' | 'projects'
+type AppPage = 'today' | 'tasks' | 'focus' | 'task-details' | 'projects'
 
 type DeadlineFilter = 'all' | 'overdue' | 'today' | 'upcoming' | 'none'
 
@@ -106,7 +107,7 @@ function App() {
     const [editEstimatedMinutes, setEditEstimatedMinutes] = useState('')
 
     const [appVersion, setAppVersion] = useState('')
-    const [currentPage, setCurrentPage] = useState<AppPage>('tasks')
+    const [currentPage, setCurrentPage] = useState<AppPage>('today')
     const [focusTaskId, setFocusTaskId] = useState<string | null>(null)
     const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
     const [focusReturnPage, setFocusReturnPage] = useState<AppPage>('tasks')
@@ -548,6 +549,18 @@ function App() {
                     <span className="sidebar-label">WORKSPACE</span>
 
                     <button
+                        className={`nav-item ${currentPage === 'today' ? 'active' : ''}`}
+                        type="button"
+                        onClick={() => {
+                            setSelectedTaskId(null)
+                            setCurrentPage('today')
+                        }}
+                    >
+                        <span className="nav-icon">⌂</span>
+                        <span>Сегодня</span>
+                    </button>
+
+                    <button
                         className={`nav-item ${currentPage === 'tasks' ? 'active' : ''}`}
                         type="button"
                         onClick={() => {
@@ -617,13 +630,15 @@ function App() {
                 <header className="topbar">
                     <div className="breadcrumb">
                         Workspace <span>/</span>
-                        {currentPage === 'focus'
-                            ? 'Фокус'
-                            : currentPage === 'projects'
-                                ? 'Проекты'
-                                : currentPage === 'task-details' && selectedTask
-                                    ? selectedTask.title
-                                    : 'Мои задачи'}
+                        {currentPage === 'today'
+                            ? 'Сегодня'
+                            : currentPage === 'focus'
+                                ? 'Фокус'
+                                : currentPage === 'projects'
+                                    ? 'Проекты'
+                                    : currentPage === 'task-details' && selectedTask
+                                        ? selectedTask.title
+                                        : 'Мои задачи'}
                     </div>
 
                     <div className="topbar-right">
@@ -672,6 +687,22 @@ function App() {
                             }}
                             onStartFocus={(taskId) => {
                                 openFocusForTask(taskId, 'projects')
+                            }}
+                        />
+                    </div>
+                ) : currentPage === 'today' ? (
+                    <div className="page-content">
+                        <TodayPage
+                            tasks={tasks}
+                            sessions={focusSessions}
+                            onOpenTaskDetails={(taskId) => {
+                                openTaskDetails(taskId, 'today')
+                            }}
+                            onStartFocus={(taskId) => {
+                                openFocusForTask(taskId, 'today')
+                            }}
+                            onOpenTasks={() => {
+                                setCurrentPage('tasks')
                             }}
                         />
                     </div>
