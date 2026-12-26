@@ -105,6 +105,10 @@ export interface CreateFocusSessionInput {
     durationSeconds: number
 }
 
+export interface CompleteTaskTreeInput {
+    id: string
+}
+
 export interface SephiraAPI {
     getAppVersion(): Promise<string>
 
@@ -145,6 +149,10 @@ export interface SephiraAPI {
     createFocusSession(
         input: CreateFocusSessionInput,
     ): Promise<FocusSessionDTO>
+
+    completeTaskTree(
+        input: CompleteTaskTreeInput,
+    ): Promise<TaskDTO[]>
 }
 
 declare global {

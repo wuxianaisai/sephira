@@ -81,7 +81,9 @@ function App() {
     const [tasks, setTasks] = useState<TaskDTO[]>([])
     const [focusSessions, setFocusSessions] = useState<FocusSessionDTO[]>([])
     const [projects, setProjects] = useState<ProjectDTO[]>([])
+
     const [taskProjectRelations, setTaskProjectRelations] = useState<RelationDTO[]>([])
+    const [taskSubtaskRelations, setTaskSubtaskRelations] = useState<RelationDTO[]>([])
 
     const [searchQuery, setSearchQuery] = useState('')
     const [statusFilter, setStatusFilter] = useState<TaskStatus | 'all'>('all')
@@ -110,8 +112,10 @@ function App() {
     const [currentPage, setCurrentPage] = useState<AppPage>('today')
     const [focusTaskId, setFocusTaskId] = useState<string | null>(null)
     const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+
     const [focusReturnPage, setFocusReturnPage] = useState<AppPage>('tasks')
     const [taskDetailsReturnPage, setTaskDetailsReturnPage] = useState<AppPage>('tasks')
+    const [taskDetailsStack, setTaskDetailsStack] = useState<string[]>([])
 
     const [isLoading, setIsLoading] = useState(true)
     const [isSubmitting, setIsSubmitting] = useState(false)
@@ -127,12 +131,14 @@ function App() {
                     version,
                     loadedProjects,
                     loadedRelations,
+                    loadedSubtaskRelations,
                 ] = await Promise.all([
                     window.sephira.listTasks(),
                     window.sephira.listFocusSessions(),
                     window.sephira.getAppVersion(),
                     window.sephira.listProjects(),
                     window.sephira.listRelations({ type: 'task_project' }),
+                    window.sephira.listRelations({ type: 'task_subtask' }),
                 ])
 
                 setTasks(loadedTasks)
@@ -140,8 +146,13 @@ function App() {
                 setAppVersion(version)
                 setProjects(loadedProjects)
                 setTaskProjectRelations(loadedRelations)
+                setTaskSubtaskRelations(loadedSubtaskRelations)
             } catch (caughtError) {
-                setError(caughtError instanceof Error ? caughtError.message : 'Не удалось загрузить данные')
+                setError(
+                    caughtError instanceof Error
+                        ? caughtError.message
+                        : 'Не удалось загрузить данные',
+                )
             } finally {
                 setIsLoading(false)
             }
@@ -150,12 +161,18 @@ function App() {
         void initialize()
     }, [])
 
-    async function updateTaskProjectRelation(taskId: string, projectId: string | null): Promise<void> {
+    async function updateTaskProjectRelation(
+        taskId: string,
+        projectId: string | null,
+    ): Promise<void> {
         const existingRelations = await window.sephira.listRelations({
             entityId: taskId,
             type: 'task_project',
         })
-        const taskRelations = existingRelations.filter((relation) => relation.sourceId === taskId)
+
+        const taskRelations = existingRelations.filter(
+            (relation) => relation.sourceId === taskId,
+        )
 
         let relationToKeep = projectId
             ? taskRelations.find((relation) => relation.targetId === projectId)
@@ -180,21 +197,31 @@ function App() {
         )
     }
 
-    async function handleCreateTask(event: FormEvent<HTMLFormElement>): Promise<void> {
+    async function handleCreateTask(
+        event: FormEvent<HTMLFormElement>,
+    ): Promise<void> {
         event.preventDefault()
+
         const normalizedTitle = title.trim()
+
         if (!normalizedTitle || isSubmitting) return
 
         const hours = estimatedHours.trim() === '' ? 0 : Number(estimatedHours)
         const minutes = estimatedMinutes.trim() === '' ? 0 : Number(estimatedMinutes)
 
-        if (!Number.isSafeInteger(hours) || hours < 0 ||
-            !Number.isSafeInteger(minutes) || minutes < 0 || minutes > 59) {
+        if (
+            !Number.isSafeInteger(hours) ||
+            hours < 0 ||
+            !Number.isSafeInteger(minutes) ||
+            minutes < 0 ||
+            minutes > 59
+        ) {
             setError('Проверь плановое время задачи.')
             return
         }
 
         const estimatedDurationSeconds = hours * 3600 + minutes * 60
+
         if (!Number.isSafeInteger(estimatedDurationSeconds)) {
             setError('Указано слишком большое плановое время.')
             return
@@ -202,13 +229,17 @@ function App() {
 
         setIsSubmitting(true)
         setError('')
+
         try {
             const task = await window.sephira.createTask({
                 title: normalizedTitle,
                 description: description.trim() || undefined,
                 priority,
                 dueDate: dueDate || null,
-                estimatedDurationSeconds: estimatedDurationSeconds > 0 ? estimatedDurationSeconds : null,
+                estimatedDurationSeconds:
+                    estimatedDurationSeconds > 0
+                        ? estimatedDurationSeconds
+                        : null,
             })
 
             setTasks((currentTasks) => [task, ...currentTasks])
@@ -221,16 +252,25 @@ function App() {
 
             const projectId = selectedProjectId
             setSelectedProjectId('')
+
             if (projectId) {
                 try {
                     await updateTaskProjectRelation(task.id, projectId)
                 } catch (caughtError) {
-                    setError(`Задача создана, но не удалось назначить проект: ${caughtError instanceof Error ? caughtError.message : 'неизвестная ошибка'
-                        }`)
+                    setError(
+                        `Задача создана, но не удалось назначить проект: ${caughtError instanceof Error
+                            ? caughtError.message
+                            : 'неизвестная ошибка'
+                        }`,
+                    )
                 }
             }
         } catch (caughtError) {
-            setError(caughtError instanceof Error ? caughtError.message : 'Не удалось создать задачу')
+            setError(
+                caughtError instanceof Error
+                    ? caughtError.message
+                    : 'Не удалось создать задачу',
+            )
         } finally {
             setIsSubmitting(false)
         }
@@ -244,17 +284,25 @@ function App() {
         setEditDescription(task.description)
         setEditPriority(task.priority)
         setEditDueDate(task.dueDate ?? '')
-        setEditProjectId(taskProjectRelations.find((relation) =>
-            relation.sourceId === task.id && relation.type === 'task_project',
-        )?.targetId ?? '')
+
+        setEditProjectId(
+            taskProjectRelations.find(
+                (relation) =>
+                    relation.sourceId === task.id &&
+                    relation.type === 'task_project',
+            )?.targetId ?? '',
+        )
+
         setEditEstimatedHours(
             estimate > 0 ? String(Math.floor(estimate / 3600)) : '',
         )
+
         setEditEstimatedMinutes(
             estimate > 0
                 ? String(Math.floor((estimate % 3600) / 60))
                 : '',
         )
+
         setError('')
     }
 
@@ -269,11 +317,16 @@ function App() {
         setEditEstimatedMinutes('')
     }
 
-    async function handleEditTask(event: FormEvent<HTMLFormElement>, taskId: string): Promise<void> {
+    async function handleEditTask(
+        event: FormEvent<HTMLFormElement>,
+        taskId: string,
+    ): Promise<void> {
         event.preventDefault()
+
         if (processingTaskId !== null) return
 
         const normalizedTitle = editTitle.trim()
+
         if (!normalizedTitle) {
             setError('Название задачи не может быть пустым.')
             return
@@ -281,13 +334,20 @@ function App() {
 
         const hours = editEstimatedHours.trim() === '' ? 0 : Number(editEstimatedHours)
         const minutes = editEstimatedMinutes.trim() === '' ? 0 : Number(editEstimatedMinutes)
-        if (!Number.isSafeInteger(hours) || hours < 0 ||
-            !Number.isSafeInteger(minutes) || minutes < 0 || minutes > 59) {
+
+        if (
+            !Number.isSafeInteger(hours) ||
+            hours < 0 ||
+            !Number.isSafeInteger(minutes) ||
+            minutes < 0 ||
+            minutes > 59
+        ) {
             setError('Проверь плановое время задачи.')
             return
         }
 
         const estimatedDurationSeconds = hours * 3600 + minutes * 60
+
         if (!Number.isSafeInteger(estimatedDurationSeconds)) {
             setError('Указано слишком большое плановое время.')
             return
@@ -295,6 +355,7 @@ function App() {
 
         setProcessingTaskId(taskId)
         setError('')
+
         try {
             const updatedTask = await window.sephira.updateTask({
                 id: taskId,
@@ -302,17 +363,27 @@ function App() {
                 description: editDescription.trim(),
                 priority: editPriority,
                 dueDate: editDueDate || null,
-                estimatedDurationSeconds: estimatedDurationSeconds > 0 ? estimatedDurationSeconds : null,
+                estimatedDurationSeconds:
+                    estimatedDurationSeconds > 0
+                        ? estimatedDurationSeconds
+                        : null,
             })
 
-            setTasks((currentTasks) => currentTasks.map((task) =>
-                task.id === updatedTask.id ? updatedTask : task,
-            ))
+            setTasks((currentTasks) =>
+                currentTasks.map((task) =>
+                    task.id === updatedTask.id ? updatedTask : task,
+                ),
+            )
 
             await updateTaskProjectRelation(taskId, editProjectId || null)
+
             cancelEditingTask()
         } catch (caughtError) {
-            setError(caughtError instanceof Error ? caughtError.message : 'Не удалось сохранить изменения задачи')
+            setError(
+                caughtError instanceof Error
+                    ? caughtError.message
+                    : 'Не удалось сохранить изменения задачи',
+            )
         } finally {
             setProcessingTaskId(null)
         }
@@ -368,12 +439,29 @@ function App() {
                 currentTasks.filter((task) => task.id !== taskId),
             )
 
+            setTaskProjectRelations((currentRelations) =>
+                currentRelations.filter(
+                    (relation) =>
+                        relation.sourceId !== taskId &&
+                        relation.targetId !== taskId,
+                ),
+            )
+
+            setTaskSubtaskRelations((currentRelations) =>
+                currentRelations.filter(
+                    (relation) =>
+                        relation.sourceId !== taskId &&
+                        relation.targetId !== taskId,
+                ),
+            )
+
             if (editingTaskId === taskId) {
                 cancelEditingTask()
             }
 
             if (selectedTaskId === taskId) {
                 setSelectedTaskId(null)
+                setTaskDetailsStack([])
                 setCurrentPage('tasks')
             }
         } catch (caughtError) {
@@ -385,6 +473,107 @@ function App() {
         } finally {
             setProcessingTaskId(null)
         }
+    }
+
+    async function handleCreateSubtask(
+        parentTaskId: string,
+        title: string,
+    ): Promise<void> {
+        const normalizedTitle = title.trim()
+
+        if (!normalizedTitle) {
+            throw new Error('Название подзадачи не может быть пустым.')
+        }
+
+        const childTask = await window.sephira.createTask({
+            title: normalizedTitle,
+        })
+
+        let relation: RelationDTO
+
+        try {
+            relation = await window.sephira.createRelation({
+                sourceId: parentTaskId,
+                targetId: childTask.id,
+                type: 'task_subtask',
+            })
+        } catch (relationError) {
+            try {
+                await window.sephira.deleteTask({
+                    id: childTask.id,
+                })
+            } catch (cleanupError) {
+                setTasks((currentTasks) => [
+                    ...currentTasks,
+                    childTask,
+                ])
+
+                const cleanupMessage = cleanupError instanceof Error
+                    ? cleanupError.message
+                    : 'неизвестная ошибка'
+
+                throw new Error(
+                    `Не удалось создать связь с родительской задачей. ` +
+                    `Подзадача осталась самостоятельной. Ошибка очистки: ${cleanupMessage}`,
+                    { cause: cleanupError },
+                )
+            }
+
+            throw relationError
+        }
+
+        setTasks((currentTasks) => [
+            ...currentTasks,
+            childTask,
+        ])
+
+        setTaskSubtaskRelations((currentRelations) => [
+            ...currentRelations,
+            relation,
+        ])
+    }
+
+    async function handleToggleSubtask(subtask: TaskDTO): Promise<void> {
+        const updatedTask = await window.sephira.updateTaskStatus({
+            id: subtask.id,
+            status: subtask.status === 'completed'
+                ? 'todo'
+                : 'completed',
+        })
+
+        setTasks((currentTasks) =>
+            currentTasks.map((task) =>
+                task.id === updatedTask.id
+                    ? updatedTask
+                    : task,
+            ),
+        )
+    }
+
+    async function handleRemoveSubtask(
+        parentTaskId: string,
+        subtaskId: string,
+    ): Promise<void> {
+        const relation = taskSubtaskRelations.find(
+            (item) =>
+                item.sourceId === parentTaskId &&
+                item.targetId === subtaskId &&
+                item.type === 'task_subtask',
+        )
+
+        if (!relation) {
+            throw new Error('Связь с подзадачей не найдена.')
+        }
+
+        await window.sephira.deleteRelation({
+            id: relation.id,
+        })
+
+        setTaskSubtaskRelations((currentRelations) =>
+            currentRelations.filter(
+                (item) => item.id !== relation.id,
+            ),
+        )
     }
 
     function openFocusForTask(
@@ -400,8 +589,17 @@ function App() {
         taskId: string,
         returnPage: AppPage = currentPage,
     ): void {
+        if (returnPage === 'task-details' && selectedTaskId !== null) {
+            setTaskDetailsStack((currentStack) => [
+                ...currentStack,
+                selectedTaskId,
+            ])
+        } else {
+            setTaskDetailsStack([])
+            setTaskDetailsReturnPage(returnPage)
+        }
+
         setSelectedTaskId(taskId)
-        setTaskDetailsReturnPage(returnPage)
         setCurrentPage('task-details')
     }
 
@@ -424,6 +622,20 @@ function App() {
     const selectedTask = tasks.find(
         (task) => task.id === selectedTaskId,
     )
+
+    const selectedSubtasks = selectedTask
+        ? taskSubtaskRelations
+            .filter(
+                (relation) => relation.sourceId === selectedTask.id,
+            )
+            .map((relation) =>
+                tasks.find((task) => task.id === relation.targetId),
+            )
+            .filter(
+                (subtask): subtask is TaskDTO =>
+                    subtask !== undefined,
+            )
+        : []
 
     const completedCount = tasks.filter(
         (task) => task.status === 'completed',
@@ -459,7 +671,6 @@ function App() {
                     .toLocaleLowerCase('ru')
 
                 if (!searchableText.includes(normalizedSearch)) {
-
                     return false
                 }
             }
@@ -553,6 +764,7 @@ function App() {
                         type="button"
                         onClick={() => {
                             setSelectedTaskId(null)
+                            setTaskDetailsStack([])
                             setCurrentPage('today')
                         }}
                     >
@@ -565,6 +777,7 @@ function App() {
                         type="button"
                         onClick={() => {
                             setSelectedTaskId(null)
+                            setTaskDetailsStack([])
                             setCurrentPage('tasks')
                         }}
                     >
@@ -576,7 +789,10 @@ function App() {
                     <button
                         className={`nav-item ${currentPage === 'projects' ? 'active' : ''}`}
                         type="button"
-                        onClick={() => setCurrentPage('projects')}
+                        onClick={() => {
+                            setTaskDetailsStack([])
+                            setCurrentPage('projects')
+                        }}
                     >
                         <span className="nav-icon">▦</span>
                         <span>Проекты</span>
@@ -601,6 +817,7 @@ function App() {
                         type="button"
                         onClick={() => {
                             setFocusTaskId(null)
+                            setTaskDetailsStack([])
                             setCurrentPage('focus')
                         }}
                     >
@@ -666,17 +883,49 @@ function App() {
                 ) : currentPage === 'task-details' && selectedTask ? (
                     <div className="page-content">
                         <TaskDetailsPage
+                            key={selectedTask.id}
                             task={selectedTask}
                             sessions={focusSessions}
+                            subtasks={selectedSubtasks}
                             onBack={() => {
+                                const parentTaskId = taskDetailsStack.at(-1)
+
+                                if (parentTaskId !== undefined) {
+                                    setTaskDetailsStack((currentStack) =>
+                                        currentStack.slice(0, -1),
+                                    )
+
+                                    setSelectedTaskId(parentTaskId)
+                                    setCurrentPage('task-details')
+                                    return
+                                }
+
                                 setSelectedTaskId(null)
                                 setCurrentPage(taskDetailsReturnPage)
                             }}
-                            onFocus={() => openFocusForTask(selectedTask.id, 'task-details')}
+                            onFocus={() => {
+                                openFocusForTask(selectedTask.id, 'task-details')
+                            }}
                             onEdit={() => {
                                 startEditingTask(selectedTask)
                                 setCurrentPage('tasks')
                             }}
+                            onCreateSubtask={(subtaskTitle) =>
+                                handleCreateSubtask(
+                                    selectedTask.id,
+                                    subtaskTitle,
+                                )
+                            }
+                            onToggleSubtask={handleToggleSubtask}
+                            onOpenSubtask={(taskId) => {
+                                openTaskDetails(taskId, 'task-details')
+                            }}
+                            onRemoveSubtask={(subtaskId) =>
+                                handleRemoveSubtask(
+                                    selectedTask.id,
+                                    subtaskId,
+                                )
+                            }
                         />
                     </div>
                 ) : currentPage === 'projects' ? (
@@ -702,6 +951,8 @@ function App() {
                                 openFocusForTask(taskId, 'today')
                             }}
                             onOpenTasks={() => {
+                                setSelectedTaskId(null)
+                                setTaskDetailsStack([])
                                 setCurrentPage('tasks')
                             }}
                         />
@@ -830,13 +1081,24 @@ function App() {
 
                                         <label>
                                             <span>Проект</span>
-                                            <select value={selectedProjectId}
-                                                onChange={(event) => setSelectedProjectId(event.target.value)}
-                                                disabled={isSubmitting}>
+                                            <select
+                                                value={selectedProjectId}
+                                                onChange={(event) => {
+                                                    setSelectedProjectId(event.target.value)
+                                                }}
+                                                disabled={isSubmitting}
+                                            >
                                                 <option value="">Без проекта</option>
-                                                {projects.filter((project) => project.status !== 'archived').map((project) => (
-                                                    <option key={project.id} value={project.id}>{project.title}</option>
-                                                ))}
+                                                {projects
+                                                    .filter((project) => project.status !== 'archived')
+                                                    .map((project) => (
+                                                        <option
+                                                            key={project.id}
+                                                            value={project.id}
+                                                        >
+                                                            {project.title}
+                                                        </option>
+                                                    ))}
                                             </select>
                                         </label>
                                     </div>
@@ -947,7 +1209,6 @@ function App() {
                                                 onChange={(event) => {
                                                     setDeadlineFilter(
                                                         event.target.value as DeadlineFilter,
-
                                                     )
                                                 }}
                                             >
@@ -1140,13 +1401,24 @@ function App() {
 
                                                                 <label>
                                                                     <span>Проект</span>
-                                                                    <select value={editProjectId}
-                                                                        onChange={(event) => setEditProjectId(event.target.value)}
-                                                                        disabled={isProcessing}>
+                                                                    <select
+                                                                        value={editProjectId}
+                                                                        onChange={(event) => {
+                                                                            setEditProjectId(event.target.value)
+                                                                        }}
+                                                                        disabled={isProcessing}
+                                                                    >
                                                                         <option value="">Без проекта</option>
-                                                                        {projects.filter((project) => project.status !== 'archived').map((project) => (
-                                                                            <option key={project.id} value={project.id}>{project.title}</option>
-                                                                        ))}
+                                                                        {projects
+                                                                            .filter((project) => project.status !== 'archived')
+                                                                            .map((project) => (
+                                                                                <option
+                                                                                    key={project.id}
+                                                                                    value={project.id}
+                                                                                >
+                                                                                    {project.title}
+                                                                                </option>
+                                                                            ))}
                                                                     </select>
                                                                 </label>
 

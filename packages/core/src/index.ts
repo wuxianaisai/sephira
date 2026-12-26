@@ -216,3 +216,12 @@ export type {
 export {
   ListFocusSessions
 } from "./application/use-cases/list-focus-sessions.js";
+
+export {
+  CompleteTaskTree,
+  TASK_SUBTASK_RELATION_TYPE
+} from "./application/use-cases/complete-task-tree.js";
+
+export type {
+  CompleteTaskTreeInput
+} from "./application/use-cases/complete-task-tree.js";

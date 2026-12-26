@@ -16,6 +16,7 @@ import type {
     UpdateProjectInput,
     UpdateTaskInput,
     UpdateTaskStatusInput,
+    CompleteTaskTreeInput,
 } from '../src/electron.ts'
 
 const sephiraAPI: SephiraAPI = {
@@ -77,6 +78,10 @@ const sephiraAPI: SephiraAPI = {
 
     createFocusSession: (input: CreateFocusSessionInput) => {
         return ipcRenderer.invoke('focus-sessions:create', input)
+    },
+
+    completeTaskTree: (input: CompleteTaskTreeInput) => {
+        return ipcRenderer.invoke('tasks:complete-tree', input)
     },
 }
 

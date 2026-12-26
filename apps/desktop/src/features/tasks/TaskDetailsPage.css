@@ -315,3 +315,252 @@
 .task-details-labels .task-due-date {
     font-size: 9px;
 }
+
+.task-subtasks-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 15px;
+}
+
+.task-subtasks-heading p {
+    margin-top: 7px;
+    color: #77736c;
+    font-size: 10px;
+}
+
+.task-subtasks-counter {
+    flex-shrink: 0;
+    color: #8c7955;
+    font-size: 9px;
+    white-space: nowrap;
+}
+
+.task-subtasks-progress {
+    margin-top: 20px;
+}
+
+.task-subtasks-progress-heading {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 9px;
+    color: #858078;
+    font-size: 10px;
+}
+
+.task-subtasks-progress-heading strong {
+    color: #c2a36a;
+}
+
+.task-subtasks-progress-track {
+    height: 5px;
+    overflow: hidden;
+    border-radius: 5px;
+    background: #302c24;
+}
+
+.task-subtasks-progress-value {
+    height: 100%;
+    border-radius: 5px;
+    background: #b69b69;
+    transition: width 0.2s ease;
+}
+
+.task-subtask-form {
+    display: flex;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+.task-subtask-form input {
+    flex: 1;
+    min-width: 0;
+    min-height: 38px;
+    padding: 0 12px;
+    border: 1px solid #302c24;
+    border-radius: 3px;
+    outline: none;
+    background: #0c0c0b;
+    color: #e8e5df;
+    font-family: inherit;
+    font-size: 11px;
+}
+
+.task-subtask-form input:focus {
+    border-color: #806b43;
+}
+
+.task-subtask-form input::placeholder {
+    color: #68645e;
+}
+
+.task-subtask-form button {
+    min-height: 38px;
+    padding: 0 13px;
+    border: 1px solid #6b5733;
+    border-radius: 3px;
+    background: #1d1912;
+    color: #d4af70;
+    font-family: inherit;
+    font-size: 10px;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.task-subtask-form button:hover:not(:disabled) {
+    background: #292115;
+}
+
+.task-subtask-form button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.task-subtask-error {
+    margin-top: 12px;
+    color: #d58a77;
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.task-subtasks-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 9px;
+    padding: 30px 10px 12px;
+    text-align: center;
+}
+
+.task-subtasks-empty>span {
+    color: #a78b54;
+    font-size: 23px;
+}
+
+.task-subtasks-empty strong {
+    color: #c8c0b3;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.task-subtasks-empty p {
+    color: #68645e;
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.task-subtask-list {
+    display: flex;
+    flex-direction: column;
+    margin-top: 17px;
+}
+
+.task-subtask-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 13px 0;
+    border-top: 1px solid #292722;
+}
+
+.task-subtask-check {
+    width: 19px;
+    height: 19px;
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    border: 1px solid #62543b;
+    border-radius: 3px;
+    background: transparent;
+    color: #d4af70;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.task-subtask-check:hover:not(:disabled) {
+    border-color: #b69b69;
+}
+
+.task-subtask-check.is-checked {
+    border-color: #8c7955;
+    background: #292115;
+}
+
+.task-subtask-check:disabled,
+.task-subtask-remove:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.task-subtask-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.task-subtask-title {
+    width: fit-content;
+    max-width: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #d9d3c8;
+    font-family: inherit;
+    font-size: 11px;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.task-subtask-title:hover {
+    color: #d4af70;
+}
+
+.task-subtask-status {
+    color: #77736c;
+    font-size: 9px;
+}
+
+.task-subtask-row.is-completed .task-subtask-title {
+    color: #77736c;
+    text-decoration: line-through;
+}
+
+.task-subtask-remove {
+    flex-shrink: 0;
+    padding: 5px 7px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: transparent;
+    color: #77736c;
+    font-family: inherit;
+    font-size: 9px;
+    cursor: pointer;
+}
+
+.task-subtask-remove:hover:not(:disabled) {
+    border-color: #51432c;
+    color: #d58a77;
+}
+
+@media (max-width: 650px) {
+    .task-subtasks-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .task-subtask-form {
+        flex-direction: column;
+    }
+
+    .task-subtask-form button {
+        width: 100%;
+    }
+
+    .task-subtask-row {
+        gap: 9px;
+    }
+}

@@ -24,6 +24,8 @@ import { createListRelationsUseCase } from "../factories/list-relations-use-case
 import { createFocusSessionUseCase } from "../factories/create-focus-session-use-case.js";
 import { createListFocusSessionsUseCase } from "../factories/list-focus-sessions-use-case.js";
 
+import { createCompleteTaskTreeUseCase } from "../factories/complete-task-tree-use-case.js";
+
 export function createSephiraApplication(
     databaseManager: NodeSqliteDatabaseManager,
     eventBus: EventBus = new InMemoryEventBus()
@@ -36,7 +38,8 @@ export function createSephiraApplication(
             update: createUpdateTaskUseCase(databaseManager),
             delete: createDeleteTaskUseCase(databaseManager),
             get: createGetTaskUseCase(databaseManager),
-            list: createListTasksUseCase(databaseManager)
+            list: createListTasksUseCase(databaseManager),
+            completeTree: createCompleteTaskTreeUseCase(databaseManager)
         },
 
         projects: {

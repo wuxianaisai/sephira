@@ -117,6 +117,10 @@ interface CreateFocusSessionInput {
     durationSeconds: number
 }
 
+interface CompleteTaskTreeInput {
+    id: EntityId
+}
+
 function toTaskDto(task: TaskRecord) {
     return {
         id: task.id,
@@ -356,6 +360,14 @@ function parseUpdateTaskInput(value: unknown): UpdateTaskInput {
     }
 
     return result
+}
+
+function parseCompleteTaskTreeInput(
+    value: unknown,
+): CompleteTaskTreeInput {
+    return {
+        id: parseTaskId(value),
+    }
 }
 
 function parseUpdateTaskStatusInput(
@@ -666,6 +678,19 @@ function registerIpcHandlers(): void {
             )
 
             return toTaskDto(task)
+        },
+    )
+
+    ipcMain.handle(
+        'tasks:complete-tree',
+        async (_event, value: unknown) => {
+            const input = parseCompleteTaskTreeInput(value)
+
+            const tasks = await sephira.application.tasks.completeTree.execute(
+                input,
+            )
+
+            return tasks.map((task) => toTaskDto(task))
         },
     )
 
