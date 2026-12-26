@@ -12,6 +12,7 @@ import type {
 
 import FocusPage from './features/focus/FocusPage'
 import TaskDetailsPage from './features/tasks/TaskDetailsPage'
+import TaskCompletionDialog from './features/tasks/TaskCompletionDialog'
 import ProjectsPage from './features/projects/ProjectsPage'
 import TodayPage from './features/today/TodayPage'
 
@@ -27,6 +28,11 @@ type TaskSort =
     | 'due_asc'
     | 'priority_desc'
     | 'title_asc'
+
+interface TaskCompletionPrompt {
+    task: TaskDTO
+    incompleteTasks: TaskDTO[]
+}
 
 function formatDuration(totalSeconds: number): string {
     const hours = Math.floor(totalSeconds / 3600)
@@ -77,6 +83,60 @@ function getLocalDate(): string {
     return `${year}-${month}-${day}`
 }
 
+function getIncompleteTaskDescendantsForConfirmation(
+    parentTaskId: string,
+    tasks: TaskDTO[],
+    relations: RelationDTO[],
+): TaskDTO[] {
+    const taskById = new Map(
+        tasks.map((task) => [task.id, task]),
+    )
+
+    const childrenByParent = new Map<string, string[]>()
+
+    for (const relation of relations) {
+        if (relation.type !== 'task_subtask') {
+            continue
+        }
+
+        const children = childrenByParent.get(relation.sourceId) ?? []
+
+        children.push(relation.targetId)
+
+        childrenByParent.set(relation.sourceId, children)
+    }
+
+    const visited = new Set<string>([parentTaskId])
+    const queue = [parentTaskId]
+    const descendants: TaskDTO[] = []
+
+    while (queue.length > 0) {
+        const currentParentId = queue.shift()!
+        const childIds = childrenByParent.get(currentParentId) ?? []
+
+        for (const childId of childIds) {
+            if (visited.has(childId)) {
+                continue
+            }
+
+            visited.add(childId)
+
+            const childTask = taskById.get(childId)
+
+            if (!childTask) {
+                continue
+            }
+
+            descendants.push(childTask)
+            queue.push(childTask.id)
+        }
+    }
+
+    return descendants.filter(
+        (task) => task.status !== 'completed',
+    )
+}
+
 function App() {
     const [tasks, setTasks] = useState<TaskDTO[]>([])
     const [focusSessions, setFocusSessions] = useState<FocusSessionDTO[]>([])
@@ -121,6 +181,9 @@ function App() {
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [processingTaskId, setProcessingTaskId] = useState<string | null>(null)
     const [error, setError] = useState('')
+
+    const [taskCompletionPrompt, setTaskCompletionPrompt] =
+        useState<TaskCompletionPrompt | null>(null)
 
     useEffect(() => {
         async function initialize(): Promise<void> {
@@ -397,6 +460,30 @@ function App() {
             return
         }
 
+        if (status === 'completed') {
+            const task = tasks.find((item) => item.id === taskId)
+
+            if (task) {
+                const incompleteTasks =
+                    getIncompleteTaskDescendantsForConfirmation(
+                        taskId,
+                        tasks,
+                        taskSubtaskRelations,
+                    )
+
+                if (incompleteTasks.length > 0) {
+                    setError('')
+
+                    setTaskCompletionPrompt({
+                        task,
+                        incompleteTasks,
+                    })
+
+                    return
+                }
+            }
+        }
+
         setProcessingTaskId(taskId)
         setError('')
 
@@ -416,6 +503,43 @@ function App() {
                 caughtError instanceof Error
                     ? caughtError.message
                     : 'Не удалось изменить статус задачи',
+            )
+        } finally {
+            setProcessingTaskId(null)
+        }
+    }
+
+    async function handleConfirmTaskTreeCompletion(): Promise<void> {
+        const prompt = taskCompletionPrompt
+
+        if (!prompt || processingTaskId !== null) {
+            return
+        }
+
+        setProcessingTaskId(prompt.task.id)
+        setError('')
+
+        try {
+            const updatedTasks = await window.sephira.completeTaskTree({
+                id: prompt.task.id,
+            })
+
+            const updatedTasksById = new Map(
+                updatedTasks.map((task) => [task.id, task]),
+            )
+
+            setTasks((currentTasks) =>
+                currentTasks.map(
+                    (task) => updatedTasksById.get(task.id) ?? task,
+                ),
+            )
+
+            setTaskCompletionPrompt(null)
+        } catch (caughtError) {
+            setError(
+                caughtError instanceof Error
+                    ? caughtError.message
+                    : 'Не удалось завершить задачу и её подзадачи.',
             )
         } finally {
             setProcessingTaskId(null)
@@ -1148,7 +1272,7 @@ function App() {
                                 </button>
                             </form>
 
-                            {error && (
+                            {error && !taskCompletionPrompt && (
                                 <div className="error-message">
                                     {error}
                                 </div>
@@ -1663,6 +1787,24 @@ function App() {
                     </div>
                 )}
             </main>
+
+            {taskCompletionPrompt && (
+                <TaskCompletionDialog
+                    taskTitle={taskCompletionPrompt.task.title}
+                    incompleteTasks={taskCompletionPrompt.incompleteTasks}
+                    isProcessing={processingTaskId === taskCompletionPrompt.task.id}
+                    error={error}
+                    onCancel={() => {
+                        if (processingTaskId === null) {
+                            setTaskCompletionPrompt(null)
+                            setError('')
+                        }
+                    }}
+                    onConfirm={() => {
+                        void handleConfirmTaskTreeCompletion()
+                    }}
+                />
+            )}
         </div>
     )
 }
