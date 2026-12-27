@@ -51,3 +51,12 @@ export {
   serializeFocusSession,
   deserializeFocusSession
 } from "./serializers/focus-session-serializer.js";
+
+export {
+  serializeGoal,
+  deserializeGoal
+} from "./serializers/goal-serializer.js";
+
+export {
+  createSqliteGoalRepository
+} from "./repositories/sqlite-goal-repository.js";

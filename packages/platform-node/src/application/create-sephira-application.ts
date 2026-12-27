@@ -26,6 +26,12 @@ import { createListFocusSessionsUseCase } from "../factories/list-focus-sessions
 
 import { createCompleteTaskTreeUseCase } from "../factories/complete-task-tree-use-case.js";
 
+import { createGoalUseCase } from "../factories/create-goal-use-case.js";
+import { createUpdateGoalUseCase } from "../factories/update-goal-use-case.js";
+import { createDeleteGoalUseCase } from "../factories/delete-goal-use-case.js";
+import { createGetGoalUseCase } from "../factories/get-goal-use-case.js";
+import { createListGoalsUseCase } from "../factories/list-goals-use-case.js";
+
 export function createSephiraApplication(
     databaseManager: NodeSqliteDatabaseManager,
     eventBus: EventBus = new InMemoryEventBus()
@@ -48,6 +54,14 @@ export function createSephiraApplication(
             delete: createDeleteProjectUseCase(databaseManager),
             get: createGetProjectUseCase(databaseManager),
             list: createListProjectsUseCase(databaseManager)
+        },
+
+        goals: {
+            create: createGoalUseCase(databaseManager),
+            update: createUpdateGoalUseCase(databaseManager),
+            delete: createDeleteGoalUseCase(databaseManager),
+            get: createGetGoalUseCase(databaseManager),
+            list: createListGoalsUseCase(databaseManager)
         },
 
         relations: {

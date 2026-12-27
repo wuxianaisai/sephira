@@ -12,6 +12,10 @@ import { ProjectCreatedEvent } from "./project-created.event.js";
 import { ProjectUpdatedEvent } from "./project-updated.event.js";
 import { ProjectDeletedEvent } from "./project-deleted.event.js";
 
+import { GoalCreatedEvent } from "./goal-created.event.js";
+import { GoalUpdatedEvent } from "./goal-updated.event.js";
+import { GoalDeletedEvent } from "./goal-deleted.event.js";
+
 import { RelationCreatedEvent } from "./relation-created.event.js";
 import { RelationDeletedEvent } from "./relation-deleted.event.js";
 
@@ -20,6 +24,7 @@ import type {
     TaskStatus
 } from "../entities/task.js";
 import type { ProjectStatus } from "../entities/project.js";
+import type { GoalStatus } from "../entities/goal.js";
 
 const TASK_STATUSES: readonly TaskStatus[] = [
     "todo",
@@ -35,6 +40,13 @@ const TASK_PRIORITIES: readonly TaskPriority[] = [
 ];
 
 const PROJECT_STATUSES: readonly ProjectStatus[] = [
+    "active",
+    "on_hold",
+    "completed",
+    "archived"
+];
+
+const GOAL_STATUSES: readonly GoalStatus[] = [
     "active",
     "on_hold",
     "completed",
@@ -122,6 +134,19 @@ function assertProjectStatus(
     }
 }
 
+function assertGoalStatus(
+    value: unknown
+): asserts value is GoalStatus {
+    if (
+        typeof value !== "string" ||
+        !GOAL_STATUSES.includes(value as GoalStatus)
+    ) {
+        throw new Error(
+            "Invalid domain event: payload.status is invalid"
+        );
+    }
+}
+
 function assertEstimatedDurationSeconds(
     value: unknown
 ): asserts value is number | null {
@@ -163,6 +188,34 @@ function assertDueDate(
     ) {
         throw new Error(
             "Invalid domain event: payload.dueDate must be a valid calendar date"
+        );
+    }
+}
+
+function assertTargetDate(
+    value: unknown
+): asserts value is string | null {
+    if (value === null) {
+        return;
+    }
+
+    if (
+        typeof value !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(value)
+    ) {
+        throw new Error(
+            "Invalid domain event: payload.targetDate must be null or a valid YYYY-MM-DD date"
+        );
+    }
+
+    const date = new Date(`${value}T00:00:00.000Z`);
+
+    if (
+        !Number.isFinite(date.getTime()) ||
+        date.toISOString().slice(0, 10) !== value
+    ) {
+        throw new Error(
+            "Invalid domain event: payload.targetDate must be a valid calendar date"
         );
     }
 }
@@ -270,6 +323,30 @@ export function serializeDomainEvent(
     }
 
     if (event instanceof ProjectDeletedEvent) {
+        return createEnvelope(event, {
+            title: event.title
+        });
+    }
+
+    if (event instanceof GoalCreatedEvent) {
+        return createEnvelope(event, {
+            title: event.title,
+            description: event.description,
+            status: event.status,
+            targetDate: event.targetDate
+        });
+    }
+
+    if (event instanceof GoalUpdatedEvent) {
+        return createEnvelope(event, {
+            title: event.title,
+            description: event.description,
+            status: event.status,
+            targetDate: event.targetDate
+        });
+    }
+
+    if (event instanceof GoalDeletedEvent) {
         return createEnvelope(event, {
             title: event.title
         });
@@ -450,6 +527,45 @@ export function deserializeDomainEvent(
             assertString(payload.title, "payload.title");
 
             return new ProjectDeletedEvent({
+                ...commonProps,
+                title: payload.title
+            });
+        }
+
+        case "goal.created": {
+            assertString(payload.title, "payload.title");
+            assertString(payload.description, "payload.description");
+            assertGoalStatus(payload.status);
+            assertTargetDate(payload.targetDate);
+
+            return new GoalCreatedEvent({
+                ...commonProps,
+                title: payload.title,
+                description: payload.description,
+                status: payload.status,
+                targetDate: payload.targetDate
+            });
+        }
+
+        case "goal.updated": {
+            assertString(payload.title, "payload.title");
+            assertString(payload.description, "payload.description");
+            assertGoalStatus(payload.status);
+            assertTargetDate(payload.targetDate);
+
+            return new GoalUpdatedEvent({
+                ...commonProps,
+                title: payload.title,
+                description: payload.description,
+                status: payload.status,
+                targetDate: payload.targetDate
+            });
+        }
+
+        case "goal.deleted": {
+            assertString(payload.title, "payload.title");
+
+            return new GoalDeletedEvent({
                 ...commonProps,
                 title: payload.title
             });

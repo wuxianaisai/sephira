@@ -37,3 +37,9 @@ export { createListFocusSessionsUseCase } from "./factories/list-focus-sessions-
 export {
     createCompleteTaskTreeUseCase
 } from "./factories/complete-task-tree-use-case.js";
+
+export { createGoalUseCase } from "./factories/create-goal-use-case.js";
+export { createUpdateGoalUseCase } from "./factories/update-goal-use-case.js";
+export { createDeleteGoalUseCase } from "./factories/delete-goal-use-case.js";
+export { createGetGoalUseCase } from "./factories/get-goal-use-case.js";
+export { createListGoalsUseCase } from "./factories/list-goals-use-case.js";
