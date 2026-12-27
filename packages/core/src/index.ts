@@ -232,3 +232,21 @@ export type {
   GoalProps,
   GoalStatus
 } from "./domain/entities/goal.js";
+
+export { GoalCreatedEvent } from "./domain/events/goal-created.event.js";
+export { GoalUpdatedEvent } from "./domain/events/goal-updated.event.js";
+export { GoalDeletedEvent } from "./domain/events/goal-deleted.event.js";
+
+export { CreateGoal } from "./application/use-cases/create-goal.js";
+export type { CreateGoalInput } from "./application/use-cases/create-goal.js";
+
+export { UpdateGoal } from "./application/use-cases/update-goal.js";
+export type { UpdateGoalInput } from "./application/use-cases/update-goal.js";
+
+export { DeleteGoal } from "./application/use-cases/delete-goal.js";
+export type { DeleteGoalInput } from "./application/use-cases/delete-goal.js";
+
+export { GetGoal } from "./application/use-cases/get-goal.js";
+export type { GetGoalInput } from "./application/use-cases/get-goal.js";
+
+export { ListGoals } from "./application/use-cases/list-goals.js";
