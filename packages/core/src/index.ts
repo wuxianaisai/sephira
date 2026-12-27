@@ -225,3 +225,10 @@ export {
 export type {
   CompleteTaskTreeInput
 } from "./application/use-cases/complete-task-tree.js";
+
+export { Goal } from "./domain/entities/goal.js";
+
+export type {
+  GoalProps,
+  GoalStatus
+} from "./domain/entities/goal.js";
