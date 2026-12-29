@@ -4,19 +4,23 @@ import {
 } from 'electron'
 
 import type {
+    CompleteTaskTreeInput,
     CreateFocusSessionInput,
+    CreateGoalInput,
     CreateProjectInput,
     CreateRelationInput,
     CreateTaskInput,
+    DeleteGoalInput,
     DeleteProjectInput,
     DeleteRelationInput,
     DeleteTaskInput,
+    GetGoalInput,
     ListRelationsInput,
     SephiraAPI,
+    UpdateGoalInput,
     UpdateProjectInput,
     UpdateTaskInput,
     UpdateTaskStatusInput,
-    CompleteTaskTreeInput,
 } from '../src/electron.ts'
 
 const sephiraAPI: SephiraAPI = {
@@ -58,6 +62,26 @@ const sephiraAPI: SephiraAPI = {
 
     deleteProject: (input: DeleteProjectInput) => {
         return ipcRenderer.invoke('projects:delete', input)
+    },
+
+    listGoals: () => {
+        return ipcRenderer.invoke('goals:list')
+    },
+
+    getGoal: (input: GetGoalInput) => {
+        return ipcRenderer.invoke('goals:get', input)
+    },
+
+    createGoal: (input: CreateGoalInput) => {
+        return ipcRenderer.invoke('goals:create', input)
+    },
+
+    updateGoal: (input: UpdateGoalInput) => {
+        return ipcRenderer.invoke('goals:update', input)
+    },
+
+    deleteGoal: (input: DeleteGoalInput) => {
+        return ipcRenderer.invoke('goals:delete', input)
     },
 
     listRelations: (input?: ListRelationsInput) => {

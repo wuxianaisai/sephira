@@ -4,6 +4,8 @@ export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent'
 
 export type ProjectStatus = 'active' | 'on_hold' | 'completed' | 'archived'
 
+export type GoalStatus = 'active' | 'on_hold' | 'completed' | 'archived'
+
 export interface TaskDTO {
     id: string
     title: string
@@ -64,6 +66,38 @@ export interface UpdateProjectInput {
 }
 
 export interface DeleteProjectInput {
+    id: string
+}
+
+export interface GoalDTO {
+    id: string
+    title: string
+    description: string
+    status: GoalStatus
+    targetDate: string | null
+    createdAt: string
+    updatedAt: string
+}
+
+export interface CreateGoalInput {
+    title: string
+    description?: string
+    targetDate?: string | null
+}
+
+export interface UpdateGoalInput {
+    id: string
+    title?: string
+    description?: string
+    status?: GoalStatus
+    targetDate?: string | null
+}
+
+export interface GetGoalInput {
+    id: string
+}
+
+export interface DeleteGoalInput {
     id: string
 }
 
@@ -131,6 +165,16 @@ export interface SephiraAPI {
     updateProject(input: UpdateProjectInput): Promise<ProjectDTO>
 
     deleteProject(input: DeleteProjectInput): Promise<void>
+
+    listGoals(): Promise<GoalDTO[]>
+
+    getGoal(input: GetGoalInput): Promise<GoalDTO>
+
+    createGoal(input: CreateGoalInput): Promise<GoalDTO>
+
+    updateGoal(input: UpdateGoalInput): Promise<GoalDTO>
+
+    deleteGoal(input: DeleteGoalInput): Promise<void>
 
     listRelations(
         input?: ListRelationsInput,

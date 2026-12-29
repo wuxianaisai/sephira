@@ -52,7 +52,8 @@ describe("Sephira application integration", () => {
 
         expect(app.eventBus).toBe(eventBus);
 
-        expect(Object.keys(app.tasks)).toHaveLength(5);
+        expect(Object.keys(app.tasks)).toHaveLength(6);
+        expect(Object.keys(app.goals)).toHaveLength(5);
         expect(Object.keys(app.projects)).toHaveLength(5);
         expect(Object.keys(app.relations)).toHaveLength(4);
 
